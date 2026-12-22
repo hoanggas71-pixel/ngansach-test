@@ -8,7 +8,7 @@
 
 :root {
   --font-pixel: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-pixel-display: "Chakra Petch", "Be Vietnam Pro", sans-serif;
+  --font-pixel-display: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --primary: #5E48D6;
   --primary-dark: #3F2CA6;
   --secondary: #826CE8;
@@ -1766,7 +1766,7 @@ html[data-theme]:not([data-theme="pixel"]) .legend-dot {
   border-radius: 50%;
 }
 
-/* Retro-tech arcade display font strictly on short headings/buttons/badges for readability */
+/* Clean readable font on Pixel RPG so the retro layout stays sharp and effortless to read */
 .setup-box h1,
 #app-header h2,
 .card-title,
@@ -1779,7 +1779,8 @@ html[data-theme]:not([data-theme="pixel"]) .legend-dot {
 .arrow-badge,
 .nav-item small,
 .debt-fab-bar button {
-  font-family: var(--font-pixel-display);
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-weight: 800;
 }
 
 /* 1. LIQUID GLASS — frosted translucent glass, specular edges, ultra-rounded */
@@ -2039,7 +2040,7 @@ html[data-theme="mint"] #app-header h2,
 html[data-theme="mint"] .card-title,
 html[data-theme="mint"] .thang-ten,
 html[data-theme="mint"] .btn {
-  font-family: "Chakra Petch", "Be Vietnam Pro", sans-serif;
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 html[data-theme="mint"] #app-header {
   background: linear-gradient(125deg, #0A8479, #15B8A6, #2DD4BF);

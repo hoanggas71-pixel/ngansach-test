@@ -197,45 +197,21 @@ function bindMoneyInput(el, onValue) {
   });
 }
 
-// ==================== THEME & ANIMATED BACKGROUND (8 GIAO DIỆN + NỀN ĐỘNG) ====================
+// ==================== THEME & STATIC ILLUSTRATED BACKGROUNDS (8 GIAO DIỆN TĨNH) ====================
 const DS_THEME = [
-  { id: "pixel",        ten: "Pixel RPG",    icon: "👾", desc: "Vuông vức, rõ nét",     fx: "grid",   bg: "#F3EFE2", card: "#FFFDF7", accent: "#5E48D6", meta: "#5E48D6" },
-  { id: "glass",        ten: "Liquid Glass", icon: "💧", desc: "Kính mờ & orb màu",     fx: "orbs",   bg: "linear-gradient(135deg,#FFD1EC,#B5E6FF,#D3C4FF)", card: "rgba(255,255,255,0.65)", accent: "#3B5CFF", meta: "#3B5CFF" },
-  { id: "sakura",       ten: "Anh Đào",      icon: "🌸", desc: "Font mềm & hoa rơi",    fx: "petals", bg: "#FFF0F5", card: "#FFFFFF", accent: "#C94A78", meta: "#C94A78" },
-  { id: "moon",         ten: "Đêm Trăng",    icon: "🌙", desc: "Trăng khuyết & sao",    fx: "stars",  bg: "linear-gradient(135deg,#142147,#080E21)", card: "#1E2D5A", accent: "#8AB4FF", meta: "#080E21" },
-  { id: "calm",         ten: "Êm Dịu",       icon: "🌿", desc: "Giấy ấm & bụi sáng",    fx: "motes",  bg: "#F3EFE4", card: "#FFFDF7", accent: "#4A785E", meta: "#4A785E" },
-  { id: "mint",         ten: "Bạc Hà",       icon: "🧊", desc: "Fintech & cực quang",   fx: "aurora", bg: "#E6F8F5", card: "#FFFFFF", accent: "#0B8F83", meta: "#0B8F83" },
-  { id: "sunset",       ten: "Hoàng Hôn",    icon: "🌅", desc: "Nắng chiều & mây trôi", fx: "clouds", bg: "linear-gradient(135deg,#FFC99E,#FFE8D6,#FCE8F1)", card: "#FFFFFF", accent: "#D4572C", meta: "#D4572C" },
-  { id: "minimal-dark", ten: "Tối Giản Đen", icon: "🖤", desc: "OLED & số monospace",   fx: "off",    bg: "#07080B", card: "#181B22", accent: "#A692FF", meta: "#07080B" }
+  { id: "pixel",        ten: "Pixel RPG",    icon: "👾", desc: "Vuông vức, chữ dễ đọc", bg: "#F3EFE2", card: "#FFFDF7", accent: "#5E48D6", meta: "#5E48D6" },
+  { id: "glass",        ten: "Liquid Glass", icon: "💧", desc: "Kính mờ & khối màu",    bg: "linear-gradient(135deg,#FFD1EC,#B5E6FF,#D3C4FF)", card: "rgba(255,255,255,0.68)", accent: "#3B5CFF", meta: "#3B5CFF" },
+  { id: "sakura",       ten: "Anh Đào",      icon: "🌸", desc: "Cành hoa anh đào",      bg: "#FFF0F5", card: "#FFFFFF", accent: "#C94A78", meta: "#C94A78" },
+  { id: "moon",         ten: "Đêm Trăng",    icon: "🌙", desc: "Trăng khuyết & đồi đêm", bg: "linear-gradient(135deg,#142147,#080E21)", card: "#1E2D5A", accent: "#8AB4FF", meta: "#080E21" },
+  { id: "calm",         ten: "Êm Dịu",       icon: "🌿", desc: "Lá xanh & giấy ấm",     bg: "#F3EFE4", card: "#FFFDF7", accent: "#4A785E", meta: "#4A785E" },
+  { id: "mint",         ten: "Bạc Hà",       icon: "🧊", desc: "Dải sóng cực quang",    bg: "#E6F8F5", card: "#FFFFFF", accent: "#0B8F83", meta: "#0B8F83" },
+  { id: "sunset",       ten: "Hoàng Hôn",    icon: "🌅", desc: "Mặt trời & núi chiều",  bg: "linear-gradient(135deg,#FFC99E,#FFE8D6,#FCE8F1)", card: "#FFFFFF", accent: "#D4572C", meta: "#D4572C" },
+  { id: "minimal-dark", ten: "Tối Giản Đen", icon: "🖤", desc: "OLED & lưới mảnh",      bg: "#07080B", card: "#181B22", accent: "#A692FF", meta: "#07080B" }
 ];
-
-const DS_BG_FX = [
-  { id: "auto",   ten: "✨ Theo giao diện" },
-  { id: "off",    ten: "⛔ Tắt" },
-  { id: "petals", ten: "🌸 Hoa anh đào" },
-  { id: "stars",  ten: "🌙 Trăng & sao" },
-  { id: "orbs",   ten: "💧 Bong bóng kính" },
-  { id: "aurora", ten: "🧊 Sóng cực quang" },
-  { id: "clouds", ten: "🌅 Mây hoàng hôn" },
-  { id: "motes",  ten: "🌿 Bụi sáng ấm" },
-  { id: "grid",   ten: "👾 Pixel trôi" }
-];
-
-let bgFxPref = localStorage.getItem("bgFxPref") || "auto";
-let _fxRaf = null;
-let _fxMode = "off";
-let _fxState = [];
-let _fxTime = 0;
 
 function getCurrentTheme() {
   const cur = document.documentElement.getAttribute("data-theme") || "pixel";
   return DS_THEME.some(t => t.id === cur) ? cur : "pixel";
-}
-
-function getEffectiveFx() {
-  if (bgFxPref !== "auto") return bgFxPref;
-  const info = DS_THEME.find(t => t.id === getCurrentTheme()) || DS_THEME[0];
-  return info.fx || "off";
 }
 
 function updateThemeUI() {
@@ -245,7 +221,7 @@ function updateThemeUI() {
   if (meta) meta.setAttribute("content", info.meta);
   const btn = document.getElementById("theme-toggle-btn");
   if (btn) btn.title = `Giao diện: ${info.ten} (bấm để đổi)`;
-  startBgFx(getEffectiveFx());
+  drawStaticThemeBg(id);
 }
 
 function renderThemeGridHtml() {
@@ -262,10 +238,6 @@ function renderThemeGridHtml() {
       </div>
       <div class="theme-desc">${t.desc}</div>
     </button>`).join("")}
-  </div>
-  <div class="fx-section-title">🎬 Nền động (Ambient Background)</div>
-  <div class="fx-chips">
-    ${DS_BG_FX.map(f => `<button type="button" class="chip ${bgFxPref === f.id ? "active" : ""}" onclick="chonNenDong('${f.id}')">${f.ten}</button>`).join("")}
   </div>`;
 }
 
@@ -277,105 +249,67 @@ window.chonGiaoDien = (id) => {
   const info = DS_THEME.find(t => t.id === id);
   toast(`${info.icon} Đã đổi sang: ${info.ten}`);
   if (document.getElementById("modal").classList.contains("active") && document.getElementById("modal-title").textContent.includes("giao diện")) {
-    moModal("Chọn giao diện & nền động", renderThemeGridHtml());
-  } else if (tab === "caidat") {
-    render();
-  }
-};
-
-window.chonNenDong = (fxId) => {
-  if (!DS_BG_FX.some(f => f.id === fxId)) return;
-  bgFxPref = fxId;
-  localStorage.setItem("bgFxPref", fxId);
-  startBgFx(getEffectiveFx());
-  const info = DS_BG_FX.find(f => f.id === fxId);
-  toast(`Nền động: ${info.ten}`);
-  if (document.getElementById("modal").classList.contains("active") && document.getElementById("modal-title").textContent.includes("giao diện")) {
-    moModal("Chọn giao diện & nền động", renderThemeGridHtml());
+    moModal("Chọn giao diện", renderThemeGridHtml());
   } else if (tab === "caidat") {
     render();
   }
 };
 
 window.moChonGiaoDien = () => {
-  moModal("Chọn giao diện & nền động", renderThemeGridHtml());
+  moModal("Chọn giao diện", renderThemeGridHtml());
 };
 
 window.toggleTheme = () => {
   moChonGiaoDien();
 };
 
-// ===== CANVAS AMBIENT FX ENGINE =====
-function seedFxParticles(mode, w, h) {
-  _fxState = [];
-  if (mode === "petals") {
-    for (let i = 0; i < 24; i++) {
-      _fxState.push({
-        x: Math.random() * w, y: Math.random() * h,
-        r: 5 + Math.random() * 6,
-        vx: -0.35 + Math.random() * 0.7, vy: 0.45 + Math.random() * 0.85,
-        rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 0.03,
-        sway: Math.random() * Math.PI * 2, alpha: 0.45 + Math.random() * 0.4
-      });
-    }
-  } else if (mode === "stars") {
-    for (let i = 0; i < 65; i++) {
-      _fxState.push({
-        x: Math.random() * w, y: Math.random() * h * 0.85,
-        r: 0.7 + Math.random() * 1.9,
-        phase: Math.random() * Math.PI * 2, speed: 0.015 + Math.random() * 0.035
-      });
-    }
-  } else if (mode === "orbs") {
-    const colors = ["rgba(255,160,218,0.42)", "rgba(130,210,255,0.42)", "rgba(182,155,255,0.40)", "rgba(120,240,210,0.34)"];
-    for (let i = 0; i < 6; i++) {
-      _fxState.push({
-        x: Math.random() * w, y: Math.random() * h,
-        r: 95 + Math.random() * 120,
-        vx: (Math.random() - 0.5) * 0.42, vy: (Math.random() - 0.5) * 0.42,
-        c: colors[i % colors.length]
-      });
-    }
-  } else if (mode === "clouds") {
-    for (let i = 0; i < 6; i++) {
-      _fxState.push({
-        x: Math.random() * (w + 260) - 130,
-        y: h * (0.1 + Math.random() * 0.55),
-        w: 120 + Math.random() * 140,
-        h: 34 + Math.random() * 28,
-        vx: 0.14 + Math.random() * 0.24,
-        alpha: 0.24 + Math.random() * 0.22
-      });
-    }
-  } else if (mode === "motes") {
-    for (let i = 0; i < 28; i++) {
-      _fxState.push({
-        x: Math.random() * w, y: Math.random() * h,
-        r: 1.8 + Math.random() * 3.8,
-        vx: (Math.random() - 0.5) * 0.25, vy: -0.15 - Math.random() * 0.25,
-        phase: Math.random() * Math.PI * 2, alpha: 0.25 + Math.random() * 0.35
-      });
-    }
-  } else if (mode === "grid") {
-    const cols = ["#5E48D6", "#FF8A3D", "#2EB872", "#3B9EFF", "#E64980"];
-    for (let i = 0; i < 22; i++) {
-      _fxState.push({
-        x: Math.floor(Math.random() * Math.max(1, w / 16)) * 16,
-        y: Math.random() * h,
-        s: Math.random() > 0.5 ? 8 : 6,
-        vy: -0.22 - Math.random() * 0.38,
-        c: cols[i % cols.length],
-        alpha: 0.18 + Math.random() * 0.22
-      });
-    }
-  }
+// ===== STATIC ILLUSTRATED THEME BACKGROUNDS (drawn once, zero animation/CPU) =====
+function seededRand(seed) {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 }
 
-function startBgFx(mode) {
+function drawBlossom(ctx, x, y, r, color, centerColor) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  for (let i = 0; i < 5; i++) {
+    ctx.rotate((Math.PI * 2) / 5);
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.62, r * 0.44, r * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = centerColor;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLeaf(ctx, x, y, len, angle, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.45, -len * 0.34, len, 0);
+  ctx.quadraticCurveTo(len * 0.45, len * 0.34, 0, 0);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.28)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(len * 0.85, 0);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawStaticThemeBg(themeId) {
   const canvas = document.getElementById("bg-fx-canvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  if (_fxRaf) { cancelAnimationFrame(_fxRaf); _fxRaf = null; }
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = window.innerWidth, h = window.innerHeight;
@@ -386,143 +320,222 @@ function startBgFx(mode) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  _fxMode = mode;
-  if (mode === "off" || (bgFxPref === "auto" && reduced)) return;
+  const rnd = seededRand(42079);
 
-  seedFxParticles(mode, w, h);
+  if (themeId === "pixel") {
+    // Crisp static pixel blocks / clouds + bottom pixel hills
+    const block = 16;
+    const drawCloud = (cx, cy, s) => {
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.fillRect(cx, cy, s * 4, s);
+      ctx.fillRect(cx + s, cy - s, s * 2, s);
+      ctx.fillStyle = "rgba(45,39,68,0.07)";
+      ctx.fillRect(cx, cy + s, s * 4, Math.max(2, s * 0.25));
+    };
+    drawCloud(w * 0.08, 130, 14);
+    drawCloud(w * 0.68, 165, 16);
+    drawCloud(w * 0.42, 230, 10);
 
-  const drawFrame = () => {
-    if (document.hidden) { _fxRaf = requestAnimationFrame(drawFrame); return; }
-    _fxTime += 0.016;
-    const cw = window.innerWidth, ch = window.innerHeight;
-    ctx.clearRect(0, 0, cw, ch);
-
-    if (mode === "petals") {
-      for (const p of _fxState) {
-        p.sway += 0.025;
-        p.x += p.vx + Math.sin(p.sway) * 0.45;
-        p.y += p.vy;
-        p.rot += p.vrot;
-        if (p.y > ch + 20) { p.y = -18; p.x = Math.random() * cw; }
-        if (p.x < -20) p.x = cw + 18;
-        if (p.x > cw + 20) p.x = -18;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = "#F5A0BE";
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.r, p.r * 0.56, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    } else if (mode === "stars") {
-      // Glowing crescent moon
-      const mx = cw - Math.min(92, cw * 0.14), my = 112;
-      const g = ctx.createRadialGradient(mx, my, 8, mx, my, 84);
-      g.addColorStop(0, "rgba(210, 228, 255, 0.34)");
-      g.addColorStop(1, "rgba(210, 228, 255, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(mx, my, 84, 0, Math.PI * 2); ctx.fill();
-      ctx.save();
-      ctx.fillStyle = "#DCEBFF";
-      ctx.beginPath(); ctx.arc(mx, my, 24, 0, Math.PI * 2); ctx.fill();
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.beginPath(); ctx.arc(mx + 9, my - 6, 21, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      for (const s of _fxState) {
-        s.phase += s.speed;
-        const a = 0.25 + 0.7 * (0.5 + 0.5 * Math.sin(s.phase));
-        ctx.globalAlpha = a;
-        ctx.fillStyle = "#EAF2FF";
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    } else if (mode === "orbs") {
-      for (const o of _fxState) {
-        o.x += o.vx; o.y += o.vy;
-        if (o.x < -o.r) o.x = cw + o.r;
-        if (o.x > cw + o.r) o.x = -o.r;
-        if (o.y < -o.r) o.y = ch + o.r;
-        if (o.y > ch + o.r) o.y = -o.r;
-        const g = ctx.createRadialGradient(o.x, o.y, 10, o.x, o.y, o.r);
-        g.addColorStop(0, o.c);
-        g.addColorStop(1, "rgba(255,255,255,0)");
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (mode === "aurora") {
-      for (let k = 0; k < 3; k++) {
-        ctx.beginPath();
-        const baseY = ch * (0.28 + k * 0.22);
-        ctx.moveTo(0, ch);
-        for (let x = 0; x <= cw; x += 28) {
-          const y = baseY + Math.sin(x * 0.008 + _fxTime * (0.8 + k * 0.25) + k * 2) * 32;
-          ctx.lineTo(x, y);
-        }
-        ctx.lineTo(cw, ch);
-        ctx.closePath();
-        ctx.fillStyle = k === 0 ? "rgba(45, 212, 191, 0.14)" : (k === 1 ? "rgba(20, 184, 166, 0.10)" : "rgba(56, 189, 248, 0.09)");
-        ctx.fill();
-      }
-    } else if (mode === "clouds") {
-      // Soft glowing sun
-      const sx = cw * 0.78, sy = 128;
-      const g = ctx.createRadialGradient(sx, sy, 12, sx, sy, 130);
-      g.addColorStop(0, "rgba(255, 194, 120, 0.50)");
-      g.addColorStop(1, "rgba(255, 194, 120, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(sx, sy, 130, 0, Math.PI * 2); ctx.fill();
-      for (const c of _fxState) {
-        c.x += c.vx;
-        if (c.x - c.w > cw + 40) c.x = -c.w - 40;
-        ctx.globalAlpha = c.alpha;
-        ctx.fillStyle = "#FFFFFF";
-        ctx.beginPath();
-        ctx.ellipse(c.x, c.y, c.w * 0.5, c.h * 0.5, 0, 0, Math.PI * 2);
-        ctx.ellipse(c.x - c.w * 0.22, c.y + 4, c.w * 0.3, c.h * 0.38, 0, 0, Math.PI * 2);
-        ctx.ellipse(c.x + c.w * 0.24, c.y + 5, c.w * 0.28, c.h * 0.35, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    } else if (mode === "motes") {
-      for (const m of _fxState) {
-        m.phase += 0.03;
-        m.x += m.vx + Math.sin(m.phase) * 0.22;
-        m.y += m.vy;
-        if (m.y < -12) { m.y = ch + 10; m.x = Math.random() * cw; }
-        ctx.globalAlpha = m.alpha * (0.6 + 0.4 * Math.sin(m.phase));
-        ctx.fillStyle = "#7BA889";
-        ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    } else if (mode === "grid") {
-      for (const p of _fxState) {
-        p.y += p.vy;
-        if (p.y < -16) {
-          p.y = ch + 16;
-          p.x = Math.floor(Math.random() * Math.max(1, cw / 16)) * 16;
-        }
-        ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = p.c;
-        ctx.fillRect(p.x, Math.floor(p.y / 2) * 2, p.s, p.s);
-      }
-      ctx.globalAlpha = 1;
+    // Subtle stepped pixel skyline along the bottom
+    ctx.fillStyle = "rgba(94, 72, 214, 0.09)";
+    const baseY = h - 56;
+    for (let x = 0; x < w; x += block * 2) {
+      const bh = (Math.floor(rnd() * 4) + 1) * block;
+      ctx.fillRect(x, baseY - bh, block * 2, bh + 56);
     }
+    // Small static pixel sparkles
+    const cols = ["rgba(94,72,214,0.22)", "rgba(255,138,61,0.22)", "rgba(30,138,68,0.2)"];
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = cols[i % cols.length];
+      const px = Math.floor(rnd() * Math.max(1, w / block)) * block;
+      const py = 90 + Math.floor(rnd() * Math.max(1, (h - 220) / block)) * block;
+      ctx.fillRect(px, py, 8, 8);
+    }
+  } else if (themeId === "glass") {
+    // Rich static luminous color orbs behind frosted glass cards
+    const orbs = [
+      { x: w * 0.14, y: h * 0.2, r: Math.max(160, w * 0.26), c1: "rgba(255, 118, 200, 0.58)", c2: "rgba(255,118,200,0)" },
+      { x: w * 0.86, y: h * 0.18, r: Math.max(180, w * 0.28), c1: "rgba(92, 196, 255, 0.58)", c2: "rgba(92,196,255,0)" },
+      { x: w * 0.74, y: h * 0.82, r: Math.max(190, w * 0.3), c1: "rgba(155, 116, 255, 0.52)", c2: "rgba(155,116,255,0)" },
+      { x: w * 0.2, y: h * 0.8, r: Math.max(150, w * 0.24), c1: "rgba(72, 232, 196, 0.48)", c2: "rgba(72,232,196,0)" }
+    ];
+    for (const o of orbs) {
+      const g = ctx.createRadialGradient(o.x, o.y, 12, o.x, o.y, o.r);
+      g.addColorStop(0, o.c1);
+      g.addColorStop(1, o.c2);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (themeId === "sakura") {
+    // Static illustrated cherry blossom branch in top-right corner
+    ctx.save();
+    ctx.strokeStyle = "#7D4858";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(w + 10, 76);
+    ctx.quadraticCurveTo(w - 110, 112, w - 210, 190);
+    ctx.stroke();
 
-    _fxRaf = requestAnimationFrame(drawFrame);
-  };
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(w - 86, 112);
+    ctx.quadraticCurveTo(w - 120, 155, w - 165, 182);
+    ctx.moveTo(w - 40, 92);
+    ctx.quadraticCurveTo(w - 60, 145, w - 92, 180);
+    ctx.stroke();
 
-  _fxRaf = requestAnimationFrame(drawFrame);
+    const blooms = [
+      [w - 28, 86, 16], [w - 72, 108, 19], [w - 115, 128, 15],
+      [w - 156, 156, 18], [w - 196, 184, 14], [w - 92, 172, 14], [w - 146, 186, 12]
+    ];
+    for (const [bx, by, br] of blooms) {
+      drawBlossom(ctx, bx, by, br, "rgba(247, 168, 196, 0.88)", "#FFE6F0");
+    }
+    // Delicate resting petals bottom-left
+    const petals = [
+      [w * 0.08, h * 0.78, 9, 0.4], [w * 0.14, h * 0.84, 7, -0.5],
+      [w * 0.05, h * 0.88, 11, 1.1], [w * 0.22, h * 0.9, 8, 0.2],
+      [w * 0.12, h * 0.34, 7, 0.7], [w * 0.82, h * 0.72, 8, -0.8]
+    ];
+    for (const [px, py, pr, rot] of petals) {
+      ctx.save();
+      ctx.translate(px, py); ctx.rotate(rot);
+      ctx.fillStyle = "rgba(240, 143, 179, 0.5)";
+      ctx.beginPath(); ctx.ellipse(0, 0, pr, pr * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  } else if (themeId === "moon") {
+    // Crisp glowing crescent moon + static starfield + night mountain silhouette
+    const mx = w - Math.min(92, w * 0.16), my = 124;
+    const g = ctx.createRadialGradient(mx, my, 10, mx, my, 125);
+    g.addColorStop(0, "rgba(210, 230, 255, 0.42)");
+    g.addColorStop(0.5, "rgba(130, 170, 255, 0.14)");
+    g.addColorStop(1, "rgba(130, 170, 255, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(mx, my, 125, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.fillStyle = "#E6F0FF";
+    ctx.beginPath(); ctx.arc(mx, my, 32, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath(); ctx.arc(mx + 13, my - 8, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    for (let i = 0; i < 75; i++) {
+      const sx = rnd() * w;
+      const sy = rnd() * h * 0.78;
+      const sr = 0.7 + rnd() * 1.7;
+      ctx.globalAlpha = 0.3 + rnd() * 0.65;
+      ctx.fillStyle = "#EEF5FF";
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Distant night hills
+    ctx.fillStyle = "rgba(16, 28, 62, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, h - 110);
+    ctx.quadraticCurveTo(w * 0.25, h - 175, w * 0.52, h - 105);
+    ctx.quadraticCurveTo(w * 0.78, h - 55, w, h - 135);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+  } else if (themeId === "calm") {
+    // Botanical sage leaf fronds gently tucked into top-left and bottom-right corners
+    ctx.save();
+    ctx.strokeStyle = "rgba(74, 120, 94, 0.45)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-10, 140);
+    ctx.quadraticCurveTo(75, 118, 130, 88);
+    ctx.stroke();
+    drawLeaf(ctx, 18, 132, 34, -0.9, "rgba(107, 154, 124, 0.38)");
+    drawLeaf(ctx, 42, 126, 30, 0.5, "rgba(130, 173, 144, 0.34)");
+    drawLeaf(ctx, 74, 114, 32, -0.7, "rgba(74, 120, 94, 0.34)");
+    drawLeaf(ctx, 102, 102, 26, 0.4, "rgba(130, 173, 144, 0.34)");
+
+    ctx.beginPath();
+    ctx.moveTo(w + 10, h - 90);
+    ctx.quadraticCurveTo(w - 85, h - 125, w - 150, h - 175);
+    ctx.stroke();
+    drawLeaf(ctx, w - 25, h - 102, 40, -2.1, "rgba(107, 154, 124, 0.38)");
+    drawLeaf(ctx, w - 62, h - 118, 36, -3.5, "rgba(130, 173, 144, 0.34)");
+    drawLeaf(ctx, w - 98, h - 140, 34, -2.2, "rgba(74, 120, 94, 0.34)");
+    drawLeaf(ctx, w - 128, h - 160, 28, -3.4, "rgba(130, 173, 144, 0.32)");
+    ctx.restore();
+  } else if (themeId === "mint") {
+    // Crisp layered static turquoise aurora ribbons
+    const bands = [
+      { y: h * 0.24, amp: 34, color: "rgba(45, 212, 191, 0.16)" },
+      { y: h * 0.48, amp: 42, color: "rgba(20, 184, 166, 0.11)" },
+      { y: h * 0.72, amp: 28, color: "rgba(56, 189, 248, 0.10)" }
+    ];
+    for (let i = 0; i < bands.length; i++) {
+      const b = bands[i];
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 24) {
+        const y = b.y + Math.sin(x * 0.007 + i * 1.9) * b.amp;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = b.color;
+      ctx.fill();
+    }
+  } else if (themeId === "sunset") {
+    // Warm golden-hour sun setting behind layered silhouette mountains
+    const sx = w * 0.5, sy = h * 0.72;
+    const g = ctx.createRadialGradient(sx, sy, 20, sx, sy, Math.max(200, w * 0.45));
+    g.addColorStop(0, "rgba(255, 190, 95, 0.65)");
+    g.addColorStop(0.45, "rgba(244, 140, 82, 0.28)");
+    g.addColorStop(1, "rgba(244, 140, 82, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(200, w * 0.45), 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 218, 140, 0.85)";
+    ctx.beginPath(); ctx.arc(sx, sy, 58, 0, Math.PI * 2); ctx.fill();
+
+    // Distant ridge
+    ctx.fillStyle = "rgba(218, 118, 92, 0.26)";
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, h - 135);
+    ctx.quadraticCurveTo(w * 0.22, h - 205, w * 0.48, h - 130);
+    ctx.quadraticCurveTo(w * 0.78, h - 75, w, h - 165);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foreground ridge
+    ctx.fillStyle = "rgba(182, 82, 68, 0.24)";
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, h - 85);
+    ctx.quadraticCurveTo(w * 0.3, h - 140, w * 0.62, h - 80);
+    ctx.quadraticCurveTo(w * 0.86, h - 40, w, h - 100);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+  } else if (themeId === "minimal-dark") {
+    // Ultra-subtle architectural hairline grid for OLED minimal
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.035)";
+    ctx.lineWidth = 1;
+    const step = 36;
+    ctx.beginPath();
+    for (let x = 0; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 0; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+  }
 }
 
 let _fxResizeT = null;
 window.addEventListener("resize", () => {
   clearTimeout(_fxResizeT);
-  _fxResizeT = setTimeout(() => {
-    if (_fxMode && _fxMode !== "off") startBgFx(_fxMode);
-  }, 180);
+  _fxResizeT = setTimeout(() => drawStaticThemeBg(getCurrentTheme()), 160);
 });
 
 // ==================== OFFLINE STATUS ====================
