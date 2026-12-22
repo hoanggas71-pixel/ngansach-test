@@ -2102,32 +2102,33 @@ html[data-theme="sunset"] .btn {
   border-radius: 999px;
 }
 
-/* 7. TỐI GIẢN ĐEN (SOFT CHARCOAL DARK) — comfortable slate-charcoal, hairline borders, JetBrains Mono numbers */
+/* 7. TỐI GIẢN XÁM (LOW-CONTRAST MATTE SLATE) — gentle eye-friendly dark grey, zero glare */
 html[data-theme="minimal-dark"] {
-  --primary: #A692FF;
-  --primary-dark: #866CF5;
-  --secondary: #C5B7FF;
-  --primary-soft: rgba(166, 146, 255, 0.16);
-  --bg: #161922;
-  --surface: #202431;
-  --surface-var: #2A2F3F;
-  --border: #383F52;
-  --border-soft: #2E3446;
-  --text: #F2F4F8;
-  --muted: #A6AEC4;
-  --green: #4ADE80;
-  --green-bg: rgba(74, 222, 128, 0.14);
-  --orange: #FB923C;
-  --orange-bg: rgba(251, 146, 60, 0.15);
-  --red: #F87171;
-  --red-bg: rgba(248, 113, 113, 0.15);
-  --blue: #60A5FA;
-  --blue-bg: rgba(96, 165, 250, 0.15);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.20);
+  --primary: #A7A0E8;
+  --primary-dark: #8C84D6;
+  --secondary: #C0BAE8;
+  --primary-soft: rgba(167, 160, 232, 0.16);
+  --bg: #2A2E39;
+  --surface: #343947;
+  --surface-var: #3E4454;
+  --border: #4C5366;
+  --border-soft: #43495B;
+  --text: #DCE0EA;
+  --muted: #AEB5C7;
+  --green: #72C99A;
+  --green-bg: rgba(114, 201, 154, 0.15);
+  --orange: #E3A172;
+  --orange-bg: rgba(227, 161, 114, 0.15);
+  --red: #E0878F;
+  --red-bg: rgba(224, 135, 143, 0.15);
+  --blue: #86B3E6;
+  --blue-bg: rgba(134, 179, 230, 0.15);
+  --shadow: 0 3px 12px rgba(16, 18, 26, 0.22);
+  --shadow-sm: 0 2px 6px rgba(16, 18, 26, 0.16);
 }
 html[data-theme="minimal-dark"] #app-header {
-  background: #202431;
+  background: #343947;
+  color: #DCE0EA;
   border-bottom: 1px solid var(--border);
 }
 
