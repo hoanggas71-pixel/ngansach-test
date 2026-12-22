@@ -1,4 +1,4 @@
-const CACHE_NAME = "ngansach-v2-1";
+const CACHE_NAME = "ngansach-v2-2-pixel";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
