@@ -8,7 +8,7 @@
 
 :root {
   --font-pixel: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-pixel-display: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-pixel-display: "Chakra Petch", "Be Vietnam Pro", sans-serif;
   --primary: #5E48D6;
   --primary-dark: #3F2CA6;
   --secondary: #826CE8;
@@ -1766,21 +1766,30 @@ html[data-theme]:not([data-theme="pixel"]) .legend-dot {
   border-radius: 50%;
 }
 
-/* Clean readable font on Pixel RPG so the retro layout stays sharp and effortless to read */
-.setup-box h1,
-#app-header h2,
-.card-title,
-.section,
-.btn,
-.thang-ten,
-.modal-header h3,
-#ma-nha-badge,
-.dir-arrow,
-.arrow-badge,
-.nav-item small,
-.debt-fab-bar button {
+/* Pixel RPG typography matching reference screenshot: Chakra Petch bold display + Be Vietnam Pro readable body */
+html[data-theme="pixel"] .setup-box h1,
+html[data-theme="pixel"] #app-header h2,
+html[data-theme="pixel"] .card-big-amount,
+html[data-theme="pixel"] .status-box .big,
+html[data-theme="pixel"] .thang-ten,
+html[data-theme="pixel"] .modal-header h3,
+html[data-theme="pixel"] #ma-nha-badge,
+html[data-theme="pixel"] .btn,
+html[data-theme="pixel"] .debt-fab-bar button {
+  font-family: "Chakra Petch", "Be Vietnam Pro", sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+html[data-theme="pixel"] body,
+html[data-theme="pixel"] .card-title,
+html[data-theme="pixel"] .section,
+html[data-theme="pixel"] .item-title,
+html[data-theme="pixel"] .item-sub,
+html[data-theme="pixel"] .muted,
+html[data-theme="pixel"] .small-note,
+html[data-theme="pixel"] input,
+html[data-theme="pixel"] textarea {
   font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-weight: 800;
 }
 
 /* 1. LIQUID GLASS — frosted translucent glass, specular edges, ultra-rounded */
@@ -2052,44 +2061,41 @@ html[data-theme="mint"] .debt-card {
   border-radius: 12px;
 }
 
-/* 6. HOÀNG HÔN (SUNSET HORIZON) — warm twilight sky, drifting clouds & rounded pills */
+/* 6. HOÀNG HÔN (MUTED DUSKY SUNSET) — soft, low-glare rose-terracotta twilight */
 html[data-theme="sunset"] {
-  --primary: #D4572C;
-  --primary-dark: #AE411D;
-  --secondary: #F49752;
-  --primary-soft: rgba(244, 151, 82, 0.20);
-  --bg: #FFF3EA;
-  --surface: rgba(255, 252, 248, 0.84);
-  --surface-var: rgba(252, 229, 212, 0.78);
-  --border: #F2CEB6;
-  --border-soft: #F7DEC9;
-  --text: #361F17;
-  --muted: #845D4E;
-  --green: #268652;
-  --green-bg: #E5F6EC;
-  --orange: #C75414;
-  --orange-bg: #FFE7D4;
-  --red: #C62F3D;
-  --red-bg: #FFE3E6;
-  --blue: #396EB5;
-  --blue-bg: #E8F1FC;
-  --shadow: 0 6px 22px rgba(212, 87, 44, 0.13);
-  --shadow-sm: 0 2px 10px rgba(212, 87, 44, 0.08);
+  --primary: #A85446;
+  --primary-dark: #873F33;
+  --secondary: #C77C68;
+  --primary-soft: rgba(168, 84, 70, 0.14);
+  --bg: #EEDFD7;
+  --surface: rgba(255, 250, 246, 0.90);
+  --surface-var: rgba(235, 219, 211, 0.85);
+  --border: #DCC6BA;
+  --border-soft: #E6D5CC;
+  --text: #3A2A2B;
+  --muted: #765B5B;
+  --green: #2E7A55;
+  --green-bg: #E3F1EA;
+  --orange: #B05B32;
+  --orange-bg: #F6E5DA;
+  --red: #B23E48;
+  --red-bg: #F7E1E3;
+  --blue: #466996;
+  --blue-bg: #E3EAF4;
+  --shadow: 0 5px 18px rgba(84, 48, 46, 0.10);
+  --shadow-sm: 0 2px 8px rgba(84, 48, 46, 0.07);
 }
 html[data-theme="sunset"] body {
-  background:
-    radial-gradient(circle at 80% 10%, #FFC99E 0%, transparent 38%),
-    radial-gradient(circle at 18% 92%, #FFD6E6 0%, transparent 40%),
-    linear-gradient(180deg, #FFE8D6 0%, #FFF4EC 52%, #FCE8F1 100%);
+  background: linear-gradient(180deg, #E8D2C6 0%, #DFCCD0 52%, #CFC2CE 100%);
 }
 html[data-theme="sunset"] #app-header {
-  background: linear-gradient(135deg, #CF4A46 0%, #EA7B3C 55%, #F7AE5B 100%);
+  background: linear-gradient(135deg, #8B4A4A 0%, #AD6554 58%, #C4836B 100%);
   border-radius: 0 0 28px 28px;
 }
 html[data-theme="sunset"] .card,
 html[data-theme="sunset"] .debt-card,
 html[data-theme="sunset"] .setup-panel {
-  border-radius: 22px;
+  border-radius: 20px;
   backdrop-filter: blur(8px);
 }
 html[data-theme="sunset"] .btn {

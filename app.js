@@ -407,42 +407,126 @@ function drawStaticThemeBg(themeId) {
     }
     ctx.restore();
   } else if (themeId === "moon") {
-    // Crisp glowing crescent moon + static starfield + night mountain silhouette
-    const mx = w - Math.min(92, w * 0.16), my = 124;
-    const g = ctx.createRadialGradient(mx, my, 10, mx, my, 125);
-    g.addColorStop(0, "rgba(210, 230, 255, 0.42)");
-    g.addColorStop(0.5, "rgba(130, 170, 255, 0.14)");
-    g.addColorStop(1, "rgba(130, 170, 255, 0)");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(mx, my, 125, 0, Math.PI * 2); ctx.fill();
-
+    // 1. Diagonal subtle Milky Way stardust band
     ctx.save();
-    ctx.fillStyle = "#E6F0FF";
-    ctx.beginPath(); ctx.arc(mx, my, 32, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.beginPath(); ctx.arc(mx + 13, my - 8, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(w * 0.5, h * 0.4);
+    ctx.rotate(-0.42);
+    const mw = ctx.createLinearGradient(0, -140, 0, 140);
+    mw.addColorStop(0, "rgba(120, 155, 235, 0)");
+    mw.addColorStop(0.5, "rgba(140, 178, 255, 0.085)");
+    mw.addColorStop(1, "rgba(120, 155, 235, 0)");
+    ctx.fillStyle = mw;
+    ctx.fillRect(-w, -140, w * 2, 280);
     ctx.restore();
 
-    for (let i = 0; i < 75; i++) {
+    // 2. Varied starfield + soft diffraction cross-flares on brightest stars
+    for (let i = 0; i < 110; i++) {
       const sx = rnd() * w;
-      const sy = rnd() * h * 0.78;
-      const sr = 0.7 + rnd() * 1.7;
-      ctx.globalAlpha = 0.3 + rnd() * 0.65;
-      ctx.fillStyle = "#EEF5FF";
+      const sy = rnd() * h * 0.8;
+      const sr = 0.5 + rnd() * 1.65;
+      const alpha = 0.22 + rnd() * 0.72;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = i % 7 === 0 ? "#D6E6FF" : (i % 11 === 0 ? "#FFF4DB" : "#FFFFFF");
       ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      if (sr > 1.85) {
+        ctx.globalAlpha = alpha * 0.5;
+        ctx.strokeStyle = "#DCEBFF";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(sx - 6, sy); ctx.lineTo(sx + 6, sy);
+        ctx.moveTo(sx, sy - 6); ctx.lineTo(sx, sy + 6);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
 
-    // Distant night hills
-    ctx.fillStyle = "rgba(16, 28, 62, 0.85)";
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    ctx.lineTo(0, h - 110);
-    ctx.quadraticCurveTo(w * 0.25, h - 175, w * 0.52, h - 105);
-    ctx.quadraticCurveTo(w * 0.78, h - 55, w, h - 135);
-    ctx.lineTo(w, h);
-    ctx.closePath();
-    ctx.fill();
+    // 3. Realistic full moon with atmospheric halo & lunar maria/craters
+    const mx = w - Math.min(108, w * 0.18), my = 138, mr = Math.min(52, Math.max(38, w * 0.075));
+    const halo = ctx.createRadialGradient(mx, my, mr * 0.85, mx, my, mr * 3.6);
+    halo.addColorStop(0, "rgba(218, 234, 255, 0.34)");
+    halo.addColorStop(0.28, "rgba(148, 185, 255, 0.14)");
+    halo.addColorStop(0.65, "rgba(85, 124, 210, 0.04)");
+    halo.addColorStop(1, "rgba(85, 124, 210, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(mx, my, mr * 3.6, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip();
+    // Base moon sphere with gentle limb darkening
+    const disc = ctx.createRadialGradient(mx - mr * 0.22, my - mr * 0.22, mr * 0.08, mx, my, mr);
+    disc.addColorStop(0, "#F8FAFF");
+    disc.addColorStop(0.62, "#DCE4F2");
+    disc.addColorStop(0.88, "#B2BFD6");
+    disc.addColorStop(1, "#7F8FA8");
+    ctx.fillStyle = disc;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+
+    // Lunar maria (dark basalt plains)
+    const maria = [
+      [-0.32, -0.22, 0.34, 0.17],
+      [-0.08, -0.30, 0.24, 0.13],
+      [0.26, -0.14, 0.28, 0.15],
+      [0.14, 0.14, 0.22, 0.12],
+      [-0.24, 0.20, 0.26, 0.12],
+      [0.36, 0.12, 0.16, 0.10]
+    ];
+    for (const [ox, oy, rr, a] of maria) {
+      const cx = mx + ox * mr, cy = my + oy * mr, cr = rr * mr;
+      const mg = ctx.createRadialGradient(cx, cy, cr * 0.1, cx, cy, cr);
+      mg.addColorStop(0, `rgba(92, 108, 134, ${a})`);
+      mg.addColorStop(1, "rgba(92, 108, 134, 0)");
+      ctx.fillStyle = mg;
+      ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+    }
+    // Fine craters with rim highlight
+    const craters = [
+      [-0.38, 0.38, 0.09], [0.22, 0.42, 0.07], [-0.02, 0.12, 0.055],
+      [0.42, -0.28, 0.06], [-0.12, -0.05, 0.045], [0.05, -0.44, 0.05]
+    ];
+    for (const [ox, oy, rr] of craters) {
+      const cx = mx + ox * mr, cy = my + oy * mr, cr = rr * mr;
+      ctx.fillStyle = "rgba(82, 96, 122, 0.24)";
+      ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.arc(cx, cy, cr, Math.PI * 0.9, Math.PI * 1.9); ctx.stroke();
+    }
+    // Soft crescent-ish shadow along bottom-right edge for 3D depth
+    const sh = ctx.createRadialGradient(mx + mr * 0.55, my + mr * 0.35, mr * 0.2, mx + mr * 0.55, my + mr * 0.35, mr * 1.3);
+    sh.addColorStop(0, "rgba(10, 18, 42, 0.42)");
+    sh.addColorStop(1, "rgba(10, 18, 42, 0)");
+    ctx.fillStyle = sh;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    ctx.restore();
+
+    // 4. Translucent night cloud wisps crossing softly near moon & sky
+    const drawWisp = (cx, cy, cw, ch, op) => {
+      const cg = ctx.createRadialGradient(cx, cy, ch * 0.2, cx, cy, cw * 0.55);
+      cg.addColorStop(0, `rgba(170, 196, 238, ${op})`);
+      cg.addColorStop(1, "rgba(170, 196, 238, 0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.ellipse(cx, cy, cw * 0.55, ch * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    };
+    drawWisp(mx - mr * 0.6, my + mr * 0.68, mr * 3.4, 34, 0.16);
+    drawWisp(w * 0.28, 220, 260, 42, 0.08);
+    drawWisp(w * 0.62, h - 190, 320, 56, 0.07);
+
+    // 5. Three-layer atmospheric misty night mountain ridges
+    const drawRidge = (baseH, amp1, amp2, seedOff, fill) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 18) {
+        const y = h - baseH + Math.sin(x * 0.0055 + seedOff) * amp1 + Math.cos(x * 0.014 + seedOff * 1.7) * amp2;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawRidge(170, 34, 14, 0.6, "rgba(28, 44, 84, 0.52)");
+    drawRidge(118, 26, 12, 2.3, "rgba(16, 27, 58, 0.78)");
+    drawRidge(68, 18, 9, 4.1, "rgba(7, 13, 30, 0.94)");
   } else if (themeId === "calm") {
     // Botanical sage leaf fronds gently tucked into top-left and bottom-right corners
     ctx.save();
@@ -487,36 +571,35 @@ function drawStaticThemeBg(themeId) {
       ctx.fill();
     }
   } else if (themeId === "sunset") {
-    // Warm golden-hour sun setting behind layered silhouette mountains
-    const sx = w * 0.5, sy = h * 0.72;
-    const g = ctx.createRadialGradient(sx, sy, 20, sx, sy, Math.max(200, w * 0.45));
-    g.addColorStop(0, "rgba(255, 190, 95, 0.65)");
-    g.addColorStop(0.45, "rgba(244, 140, 82, 0.28)");
-    g.addColorStop(1, "rgba(244, 140, 82, 0)");
+    // Muted, low-glare dusky golden-rose sun behind hazy mauve ridges
+    const sx = w * 0.5, sy = h * 0.70;
+    const g = ctx.createRadialGradient(sx, sy, 18, sx, sy, Math.max(180, w * 0.38));
+    g.addColorStop(0, "rgba(226, 162, 128, 0.36)");
+    g.addColorStop(0.5, "rgba(196, 128, 126, 0.14)");
+    g.addColorStop(1, "rgba(196, 128, 126, 0)");
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(sx, sy, Math.max(200, w * 0.45), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(180, w * 0.38), 0, Math.PI * 2); ctx.fill();
 
-    ctx.fillStyle = "rgba(255, 218, 140, 0.85)";
-    ctx.beginPath(); ctx.arc(sx, sy, 58, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(242, 198, 168, 0.58)";
+    ctx.beginPath(); ctx.arc(sx, sy, 48, 0, Math.PI * 2); ctx.fill();
 
-    // Distant ridge
-    ctx.fillStyle = "rgba(218, 118, 92, 0.26)";
+    // Soft distant hazy ridges (muted plum-terracotta)
+    ctx.fillStyle = "rgba(168, 114, 116, 0.22)";
     ctx.beginPath();
     ctx.moveTo(0, h);
-    ctx.lineTo(0, h - 135);
-    ctx.quadraticCurveTo(w * 0.22, h - 205, w * 0.48, h - 130);
-    ctx.quadraticCurveTo(w * 0.78, h - 75, w, h - 165);
+    ctx.lineTo(0, h - 130);
+    ctx.quadraticCurveTo(w * 0.24, h - 190, w * 0.5, h - 125);
+    ctx.quadraticCurveTo(w * 0.78, h - 80, w, h - 155);
     ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
 
-    // Foreground ridge
-    ctx.fillStyle = "rgba(182, 82, 68, 0.24)";
+    ctx.fillStyle = "rgba(130, 86, 94, 0.22)";
     ctx.beginPath();
     ctx.moveTo(0, h);
-    ctx.lineTo(0, h - 85);
-    ctx.quadraticCurveTo(w * 0.3, h - 140, w * 0.62, h - 80);
-    ctx.quadraticCurveTo(w * 0.86, h - 40, w, h - 100);
+    ctx.lineTo(0, h - 82);
+    ctx.quadraticCurveTo(w * 0.3, h - 130, w * 0.62, h - 78);
+    ctx.quadraticCurveTo(w * 0.86, h - 42, w, h - 98);
     ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
