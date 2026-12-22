@@ -1,0 +1,2075 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import {
+  getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc,
+  collection, onSnapshot, query, getDocs, writeBatch
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+
+// ==================== FIREBASE ====================
+const firebaseConfig = {
+  apiKey: "AIzaSyCo2RfS6KiNB4GppkROuFq8A4QxeWoWuRU",
+  authDomain: "mybudget-330b9.firebaseapp.com",
+  projectId: "mybudget-330b9",
+  storageBucket: "mybudget-330b9.firebasestorage.app",
+  messagingSenderId: "408475301014",
+  appId: "1:408475301014:web:53d6f5f050a5d8fb477eb7"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// ==================== DATA ====================
+const DS_LOAI = [
+  { ma: "AN",   ten: "Ăn uống",   icon: "🍚", mau: "#EF5350" },
+  { ma: "DO",   ten: "Đồ dùng",   icon: "🧴", mau: "#42A5F5" },
+  { ma: "DIEN", ten: "Điện nước", icon: "💡", mau: "#FFA726" },
+  { ma: "NET",  ten: "Internet",  icon: "🌐", mau: "#66BB6A" },
+  { ma: "NHA",  ten: "Nhà cửa",   icon: "🏠", mau: "#AB47BC" },
+  { ma: "KHAC", ten: "Khác",      icon: "📦", mau: "#78909C" }
+];
+const timLoai = (ma) => DS_LOAI.find(l => l.ma === ma) || DS_LOAI[5];
+
+// ==================== STATE ====================
+let maNha = localStorage.getItem("maNha") || null;
+let house = null;
+let khoanChis = [];
+let thanhToans = [];
+let khoanNos = [];
+let isLoading = false;
+
+let unsubs = [];
+let _rafId = null;
+let tab = "home";
+let thangHienTai = new Date();
+let ngayChon = -1;
+
+// Filter state: Chi tiêu
+let ctSearch = "";
+let ctFilter = "all"; // all | chuatt | chung | rieng | p1 | p2
+let ctLoai = "all";
+
+// State: Sổ nợ (xây lại hoàn toàn)
+let snView = "person"; // person | item
+let snFilter = "open"; // open | thu | chi | overdue | done | all
+let snSearch = "";
+let snExpanded = new Set();
+
+// ==================== HELPERS ====================
+const fmtVnd = (n) => new Intl.NumberFormat("vi-VN").format(Math.round(n || 0)) + " đ";
+const fmtNum = (n) => {
+  const num = parseInt(String(n || "").replace(/\D/g, ""), 10);
+  if (!num) return "";
+  return new Intl.NumberFormat("vi-VN").format(num);
+};
+const parseMoney = (s) => parseInt(String(s || "").replace(/\D/g, ""), 10) || 0;
+const fmtGon = (n) => {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
+  if (n >= 1_000) return Math.round(n / 1_000) + "k";
+  return String(n || 0);
+};
+const fmtGio = (m) => {
+  const d = new Date(m);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const fmtNgay = (m) => {
+  const d = new Date(m);
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+};
+const fmtThu = (m) => ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"][new Date(m).getDay()];
+const dauThang = (d) => new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+const dauThangSau = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+const trongKhoang = (ngay, tu, den) => ngay >= tu && ngay < den;
+const laThangHienTai = () => {
+  const now = new Date();
+  return thangHienTai.getFullYear() === now.getFullYear() && thangHienTai.getMonth() === now.getMonth();
+};
+const dauNgay = (ts) => {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+const normName = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+const newId = (prefix = "") => Date.now().toString(36) + prefix + Math.random().toString(36).slice(2, 7);
+
+function sinhMaNha() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function tsToLocalInput(ts) {
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function tsToDateInput(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function localInputToTs(s) {
+  if (!s) return Date.now();
+  const t = new Date(s).getTime();
+  return isNaN(t) ? Date.now() : t;
+}
+function dateInputToTs(s) {
+  if (!s) return null;
+  const parts = s.split("-").map(Number);
+  if (parts.length !== 3) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59).getTime();
+}
+
+function getTenNguoi(pid) {
+  if (!house || !house.nguois) return pid === "p2" ? "Người 2" : "Người 1";
+  const found = house.nguois.find(p => p.id === pid);
+  return found ? found.ten : (pid === "p2" ? house.nguois[1]?.ten : house.nguois[0]?.ten) || "?";
+}
+
+function getNhanChuSoHuu(nguoiGhiId) {
+  if (!nguoiGhiId || nguoiGhiId === "chung") return "Mình";
+  return getTenNguoi(nguoiGhiId);
+}
+
+// Helper: copy text with fallback
+async function copyText(text, okMsg = "Đã copy!") {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(okMsg);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    toast(okMsg);
+  }
+}
+
+// Helper: commit Firestore operations in chunks of 400
+async function commitBatchOps(ops) {
+  const CHUNK = 400;
+  for (let i = 0; i < ops.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    const slice = ops.slice(i, i + CHUNK);
+    for (const op of slice) {
+      if (op.type === "set") batch.set(op.ref, op.data);
+      else if (op.type === "update") batch.update(op.ref, op.data);
+      else if (op.type === "delete") batch.delete(op.ref);
+    }
+    await batch.commit();
+  }
+}
+
+// Helper: attach live VND formatting to a text input
+function bindMoneyInput(el, onValue) {
+  if (!el) return;
+  el.addEventListener("input", () => {
+    const raw = el.value.replace(/\D/g, "");
+    const num = parseInt(raw || "0", 10);
+    el.value = num > 0 ? new Intl.NumberFormat("vi-VN").format(num) : "";
+    onValue(raw ? String(num) : "");
+  });
+}
+
+// ==================== THEME ====================
+function updateThemeUI() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  const btn = document.getElementById("theme-toggle-btn");
+  if (btn) btn.textContent = dark ? "☀️" : "🌙";
+  const meta = document.getElementById("meta-theme-color");
+  if (meta) meta.setAttribute("content", dark ? "#0F1016" : "#5E48D6");
+}
+
+window.toggleTheme = () => {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  const next = dark ? "light" : "dark";
+  if (next === "dark") document.documentElement.setAttribute("data-theme", "dark");
+  else document.documentElement.removeAttribute("data-theme");
+  localStorage.setItem("theme", next);
+  updateThemeUI();
+  const sw = document.getElementById("cd-dark-switch");
+  if (sw) sw.checked = next === "dark";
+};
+
+// ==================== OFFLINE STATUS ====================
+function updateOnlineStatus() {
+  const banner = document.getElementById("offline-banner");
+  if (!banner) return;
+  banner.classList.toggle("hidden", navigator.onLine);
+}
+window.addEventListener("online", updateOnlineStatus);
+window.addEventListener("offline", updateOnlineStatus);
+
+// ==================== SETUP SCREEN ====================
+window.showTaoNha = () => {
+  document.getElementById("setup-choice").classList.add("hidden");
+  document.getElementById("setup-tao").classList.remove("hidden");
+};
+window.showVaoNha = () => {
+  document.getElementById("setup-choice").classList.add("hidden");
+  document.getElementById("setup-vao").classList.remove("hidden");
+};
+window.backSetup = () => {
+  document.getElementById("setup-choice").classList.remove("hidden");
+  document.getElementById("setup-tao").classList.add("hidden");
+  document.getElementById("setup-vao").classList.add("hidden");
+};
+
+window.taoNha = async () => {
+  const t1 = document.getElementById("inp-ten1").value.trim();
+  const t2 = document.getElementById("inp-ten2").value.trim();
+  if (!t1 || !t2) return toast("Nhập đủ tên 2 người");
+
+  try {
+    let ma = null;
+    for (let i = 0; i < 6; i++) {
+      const candidate = sinhMaNha();
+      const exists = await getDoc(doc(db, "houses", candidate));
+      if (!exists.exists()) { ma = candidate; break; }
+    }
+    if (!ma) return toast("Không tạo được mã nhà, thử lại");
+
+    await setDoc(doc(db, "houses", ma), {
+      ten: "Nhà của " + t1 + " và " + t2,
+      nguois: [
+        { id: "p1", ten: t1 },
+        { id: "p2", ten: t2 }
+      ],
+      createdAt: Date.now()
+    });
+    maNha = ma;
+    localStorage.setItem("maNha", ma);
+    toast("Đã tạo nhà: " + ma);
+    khoiDongApp();
+  } catch (e) {
+    console.error(e);
+    toast("Lỗi tạo nhà: " + e.message);
+  }
+};
+
+window.vaoNha = async () => {
+  const ma = document.getElementById("inp-ma").value.trim().toUpperCase();
+  if (!ma) return toast("Nhập mã nhà");
+  try {
+    const snap = await getDoc(doc(db, "houses", ma));
+    if (!snap.exists()) return toast("Mã nhà không tồn tại");
+    maNha = ma;
+    localStorage.setItem("maNha", ma);
+    toast("Đã vào nhà!");
+    khoiDongApp();
+  } catch (e) {
+    console.error(e);
+    toast("Lỗi: " + e.message);
+  }
+};
+
+// ==================== KHỞI ĐỘNG ====================
+function khoiDongApp() {
+  document.getElementById("scr-setup").classList.remove("active");
+  document.getElementById("scr-main").classList.add("active");
+  document.getElementById("ma-nha-badge").textContent = maNha;
+  isLoading = true;
+  listenAll();
+  chonTab("home");
+}
+
+function scheduleRender(preserveInputs = true) {
+  if (_rafId) cancelAnimationFrame(_rafId);
+  _rafId = requestAnimationFrame(() => {
+    _rafId = null;
+    if (preserveInputs && tab === "caidat") {
+      const active = document.activeElement;
+      if (active && (active.id === "cd-ten1" || active.id === "cd-ten2")) return;
+    }
+    if (preserveInputs && (tab === "chitieu" || tab === "sono")) {
+      const active = document.activeElement;
+      if (active && (active.id === "ct-search" || active.id === "sn-search")) return;
+    }
+    render();
+  });
+}
+
+function listenAll() {
+  unsubs.forEach(u => u());
+  unsubs = [];
+
+  let loadedCount = 0;
+  const markLoaded = () => {
+    loadedCount++;
+    if (loadedCount >= 4) isLoading = false;
+    scheduleRender();
+  };
+
+  unsubs.push(onSnapshot(doc(db, "houses", maNha), (snap) => {
+    if (snap.exists()) {
+      house = snap.data();
+      markLoaded();
+    } else {
+      toast("Nhà đã bị xóa!");
+      localStorage.removeItem("maNha");
+      location.reload();
+    }
+  }));
+
+  unsubs.push(onSnapshot(
+    query(collection(db, "houses", maNha, "khoanChis")),
+    (snap) => {
+      khoanChis = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      markLoaded();
+    }
+  ));
+
+  unsubs.push(onSnapshot(
+    query(collection(db, "houses", maNha, "thanhToans")),
+    (snap) => {
+      thanhToans = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      markLoaded();
+    }
+  ));
+
+  unsubs.push(onSnapshot(
+    query(collection(db, "houses", maNha, "khoanNos")),
+    (snap) => {
+      khoanNos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      markLoaded();
+    }
+  ));
+}
+
+// ==================== TÍNH TOÁN ====================
+// Tính bù trừ có dấu (tránh lỗi Math.abs khi thanh toán ngược chiều)
+function tinhBuTru(tu, den) {
+  const ds = khoanChis.filter(kc => kc.chiaDeu && !kc.daThanhToanRieng && trongKhoang(kc.ngay, tu, den));
+  const tong = ds.reduce((s, k) => s + (k.soTien || 0), 0);
+  const moiNguoi = tong / 2;
+  const p1Tra = ds.filter(k => k.nguoiTraId === "p1").reduce((s, k) => s + (k.soTien || 0), 0);
+  const p2Tra = ds.filter(k => k.nguoiTraId === "p2").reduce((s, k) => s + (k.soTien || 0), 0);
+
+  // Dương => p2 nợ p1; Âm => p1 nợ p2
+  const netTuChi = (p1Tra - p2Tra) / 2;
+
+  const tt = thanhToans.filter(t => trongKhoang(t.ngay, tu, den));
+  const p2GuiP1 = tt.filter(t => t.nguoiGuiId === "p2" && t.nguoiNhanId === "p1").reduce((s, t) => s + (t.soTien || 0), 0);
+  const p1GuiP2 = tt.filter(t => t.nguoiGuiId === "p1" && t.nguoiNhanId === "p2").reduce((s, t) => s + (t.soTien || 0), 0);
+  const netDaTT = p2GuiP1 - p1GuiP2; // p2 trả cho p1 làm giảm số p2 nợ p1
+
+  const netConLai = netTuChi - netDaTT;
+  const absConLai = Math.round(Math.abs(netConLai));
+
+  let nguoiTraId = null, nguoiNhanId = null;
+  if (absConLai > 0) {
+    if (netConLai > 0) { nguoiTraId = "p2"; nguoiNhanId = "p1"; }
+    else { nguoiTraId = "p1"; nguoiNhanId = "p2"; }
+  }
+
+  return {
+    tongChiChiaDeu: tong,
+    moiNguoiChiu: Math.round(moiNguoi),
+    p1DaTra: p1Tra,
+    p2DaTra: p2Tra,
+    chenhLech: Math.round(Math.abs(netTuChi)),
+    daThanhToan: Math.round(Math.abs(netDaTT)),
+    conLai: absConLai,
+    nguoiTraId,
+    nguoiNhanId,
+    daHoa: absConLai === 0,
+    soKhoanChuaTT: ds.length
+  };
+}
+
+function tongChiNguoi(pid, tu, den) {
+  return khoanChis
+    .filter(k => trongKhoang(k.ngay, tu, den) && k.nguoiTraId === pid)
+    .reduce((s, k) => s + (k.soTien || 0), 0);
+}
+
+// ==================== HELPERS SỔ NỢ ====================
+function getDebtStatus(kn) {
+  const tong = kn.soTien || 0;
+  const daTra = kn.daTraBaoNhieu || 0;
+  const conLai = Math.max(0, tong - daTra);
+  const duThua = Math.max(0, daTra - tong);
+  const daXong = tong > 0 && daTra >= tong && duThua === 0;
+  const coDu = duThua > 0;
+  const pct = tong > 0 ? Math.min(100, Math.round((daTra / tong) * 100)) : 0;
+
+  let daysLeft = null;
+  let overdue = false;
+  let dueSoon = false;
+  if (kn.hanTra && !daXong && !coDu) {
+    const todayStart = dauNgay(Date.now());
+    const dueStart = dauNgay(kn.hanTra);
+    daysLeft = Math.round((dueStart - todayStart) / 86400000);
+    overdue = daysLeft < 0;
+    dueSoon = daysLeft >= 0 && daysLeft <= 3;
+  }
+
+  return { tong, daTra, conLai, duThua, daXong, coDu, pct, daysLeft, overdue, dueSoon };
+}
+
+function getDebtDirectionText(kn) {
+  const owner = getNhanChuSoHuu(kn.nguoiGhiId);
+  const person = escapeHtml(kn.tenNguoiNo || "?");
+  if (kn.loai === "THU") {
+    return `${person} <span class="arrow-badge thu">nợ</span> ${escapeHtml(owner)}`;
+  }
+  return `${escapeHtml(owner)} <span class="arrow-badge chi">nợ</span> ${person}`;
+}
+
+function getDueBadgeHtml(st) {
+  if (st.daysLeft === null) return "";
+  if (st.overdue) return `<span class="badge red">⏰ Quá hạn ${Math.abs(st.daysLeft)} ngày</span>`;
+  if (st.daysLeft === 0) return `<span class="badge orange">⏰ Đến hạn hôm nay</span>`;
+  if (st.dueSoon) return `<span class="badge orange">📅 Còn ${st.daysLeft} ngày</span>`;
+  return `<span class="badge blue">📅 Còn ${st.daysLeft} ngày</span>`;
+}
+
+// ==================== RENDER ====================
+window.chonTab = (t) => {
+  tab = t;
+  document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.tab === t));
+  const titles = { home: "Trang chủ", chitieu: "Chi tiêu", tongket: "Tổng kết", sono: "Sổ nợ", caidat: "Cài đặt" };
+  document.getElementById("header-title").textContent = titles[t];
+  render();
+  document.getElementById("app-content").scrollTop = 0;
+};
+
+window.onFabClick = () => {
+  if (tab === "home" || tab === "chitieu") moThemKhoanChi();
+};
+
+function render() {
+  if (!house) {
+    document.getElementById("app-content").innerHTML = `<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>`;
+    return;
+  }
+
+  document.getElementById("header-sub").textContent =
+    tab === "sono"
+      ? `${house.ten || "Nhà của " + getTenNguoi("p1") + " & " + getTenNguoi("p2")}`
+      : `Tháng ${thangHienTai.getMonth() + 1}/${thangHienTai.getFullYear()}`;
+
+  const fab = document.getElementById("fab");
+  fab.style.display = (tab === "home" || tab === "chitieu") ? "flex" : "none";
+
+  const content = document.getElementById("app-content");
+  if (isLoading) {
+    content.innerHTML = `<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>`;
+    return;
+  }
+
+  if (tab === "home") content.innerHTML = renderHome();
+  else if (tab === "chitieu") content.innerHTML = renderChiTieu();
+  else if (tab === "tongket") content.innerHTML = renderTongKet();
+  else if (tab === "sono") content.innerHTML = renderSoNo();
+  else if (tab === "caidat") content.innerHTML = renderCaiDat();
+}
+
+function renderThangNav() {
+  const showToday = !laThangHienTai();
+  return `<div class="thang-nav">
+    <button onclick="doiThang(-1)" aria-label="Tháng trước">◀</button>
+    <div class="thang-center">
+      <div class="thang-ten">Tháng ${thangHienTai.getMonth() + 1}/${thangHienTai.getFullYear()}</div>
+      ${showToday ? `<button class="thang-today-btn" onclick="veThangNay()">Hôm nay</button>` : ""}
+    </div>
+    <button onclick="doiThang(1)" aria-label="Tháng sau">▶</button>
+  </div>`;
+}
+
+window.doiThang = (d) => {
+  thangHienTai = new Date(thangHienTai.getFullYear(), thangHienTai.getMonth() + d, 1);
+  ngayChon = -1;
+  render();
+};
+
+window.veThangNay = () => {
+  thangHienTai = new Date();
+  ngayChon = -1;
+  render();
+};
+
+function renderCompareBadge(cur, prev) {
+  if (prev <= 0) return "";
+  const diff = cur - prev;
+  const pct = Math.round((Math.abs(diff) / prev) * 100);
+  if (pct === 0) return `<div class="compare-pill flat">≈ Bằng tháng trước</div>`;
+  if (diff > 0) return `<div class="compare-pill up">▲ +${pct}% so với tháng trước</div>`;
+  return `<div class="compare-pill down">▼ -${pct}% so với tháng trước</div>`;
+}
+
+// ==================== TAB: TRANG CHỦ ====================
+function renderHome() {
+  const tu = dauThang(thangHienTai);
+  const den = dauThangSau(thangHienTai);
+  const prevDate = new Date(thangHienTai.getFullYear(), thangHienTai.getMonth() - 1, 1);
+  const prevTu = dauThang(prevDate), prevDen = dauThangSau(prevDate);
+
+  const kq = tinhBuTru(tu, den);
+  const tongAll = khoanChis.filter(k => trongKhoang(k.ngay, tu, den)).reduce((s, k) => s + (k.soTien || 0), 0);
+  const tongPrev = khoanChis.filter(k => trongKhoang(k.ngay, prevTu, prevDen)).reduce((s, k) => s + (k.soTien || 0), 0);
+  const p1 = getTenNguoi("p1"), p2 = getTenNguoi("p2");
+
+  // Debt summary alert
+  const snOverdue = khoanNos.filter(k => getDebtStatus(k).overdue).length;
+  const snNet = khoanNos.reduce((s, k) => {
+    const st = getDebtStatus(k);
+    if (st.daXong) return s;
+    const rem = k.soTien - (k.daTraBaoNhieu || 0);
+    return s + (k.loai === "THU" ? rem : -rem);
+  }, 0);
+
+  let html = renderThangNav();
+
+  html += `<div class="card hero-card">
+    <div class="card-title">💰 Tổng chi tháng ${thangHienTai.getMonth() + 1}</div>
+    <div class="card-big-amount">${fmtVnd(tongAll)}</div>
+    ${renderCompareBadge(tongAll, tongPrev)}
+    ${tongAll !== kq.tongChiChiaDeu ? `<div class="muted" style="margin-top:6px">Chi chung chưa tất toán: <b>${fmtVnd(kq.tongChiChiaDeu)}</b> (${kq.soKhoanChuaTT} khoản)</div>` : ""}
+  </div>`;
+
+  html += `<div class="card">
+    <div class="card-title">💱 Bù trừ chi phí chung</div>
+    <div class="card-row"><span class="lbl">Tổng chi chung (chưa TT)</span><span class="val">${fmtVnd(kq.tongChiChiaDeu)}</span></div>
+    <div class="card-row"><span class="lbl">Mỗi người chịu</span><span class="val">${fmtVnd(kq.moiNguoiChiu)}</span></div>
+    <div class="card-divider"></div>
+    <div class="card-row"><span class="lbl">${escapeHtml(p1)} đã trả</span><span class="val" style="color:var(--primary)">${fmtVnd(kq.p1DaTra)}</span></div>
+    <div class="card-row"><span class="lbl">${escapeHtml(p2)} đã trả</span><span class="val" style="color:var(--secondary)">${fmtVnd(kq.p2DaTra)}</span></div>
+    ${kq.daThanhToan > 0 ? `<div class="card-row"><span class="lbl">Đã chuyển bù trừ</span><span class="val">− ${fmtVnd(kq.daThanhToan)}</span></div>` : ""}
+    <div class="status-box ${kq.daHoa ? "hoa" : "win"}">
+      ${kq.daHoa
+        ? `<div style="font-weight:800;color:var(--green)">🎉 Đã hòa</div><div class="muted">Không ai nợ ai trong tháng này</div>`
+        : `<div class="direction-line">
+             <span>${kq.nguoiTraId === "p1" ? escapeHtml(p1) : escapeHtml(p2)}</span>
+             <span class="dir-arrow chi">cần trả</span>
+             <span>${kq.nguoiNhanId === "p1" ? escapeHtml(p1) : escapeHtml(p2)}</span>
+           </div>
+           <div class="big">${fmtVnd(kq.conLai)}</div>`}
+    </div>
+    ${!kq.daHoa ? `<button class="btn btn-primary" onclick="tatToanChung()">✅ Tất toán ${kq.soKhoanChuaTT} khoản chung</button>` : ""}
+  </div>`;
+
+  if (khoanNos.length > 0) {
+    html += `<div class="card" onclick="chonTab('sono')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div>
+        <div class="card-title" style="margin-bottom:2px">💸 Sổ nợ bên ngoài</div>
+        <div style="font-weight:800;font-size:15px;color:${snNet >= 0 ? "var(--green)" : "var(--orange)"}">
+          ${snNet === 0 ? "Đã cân bằng" : (snNet > 0 ? `Ròng: +${fmtVnd(snNet)} (người khác nợ mình)` : `Ròng: −${fmtVnd(Math.abs(snNet))} (mình nợ người khác)`)}
+        </div>
+        ${snOverdue > 0 ? `<div class="badge red" style="margin-top:4px">⏰ ${snOverdue} khoản quá hạn</div>` : ""}
+      </div>
+      <span class="muted" style="font-size:18px">›</span>
+    </div>`;
+  }
+
+  html += `<div class="section">
+    <span>🧾 Hoạt động gần đây</span>
+    <button class="btn-text" style="width:auto;padding:0;margin:0;font-size:12px" onclick="chonTab('chitieu')">Xem tất cả ›</button>
+  </div>`;
+
+  const ganDay = khoanChis
+    .filter(k => trongKhoang(k.ngay, tu, den))
+    .sort((a, b) => b.ngay - a.ngay)
+    .slice(0, 8);
+
+  if (ganDay.length === 0) {
+    html += `<div class="empty"><div class="icon">📭</div>Chưa có khoản chi nào trong tháng này</div>`;
+  } else {
+    ganDay.forEach(k => html += renderItemKhoanChi(k));
+  }
+
+  return html;
+}
+
+function renderItemKhoanChi(k) {
+  const lc = timLoai(k.loai);
+  const nguoi = getTenNguoi(k.nguoiTraId);
+  const daTT = !!k.daThanhToanRieng;
+  return `<div class="item ${daTT ? "done" : ""}" onclick="xemChiTiet('${k.id}')">
+    <div class="item-icon" style="background:${lc.mau}22">${lc.icon}</div>
+    <div class="item-body">
+      <div class="item-title">${escapeHtml(k.ten)}${daTT ? " ✅" : ""}</div>
+      <div class="item-sub">${escapeHtml(nguoi)} trả • ${fmtGio(k.ngay)}${!k.chiaDeu ? " • riêng" : (daTT ? " • đã TT" : "")}</div>
+    </div>
+    <div class="item-amount" style="${daTT ? "color:var(--muted)" : ""}">${fmtVnd(k.soTien)}</div>
+  </div>`;
+}
+
+// ==================== TAB: CHI TIÊU ====================
+function renderChiTieu() {
+  const tu = dauThang(thangHienTai);
+  const den = dauThangSau(thangHienTai);
+  const p1 = getTenNguoi("p1"), p2 = getTenNguoi("p2");
+
+  const monthList = khoanChis.filter(k => trongKhoang(k.ngay, tu, den));
+  const q = normName(ctSearch);
+
+  const ds = monthList.filter(k => {
+    if (ctFilter === "chuatt" && !(k.chiaDeu && !k.daThanhToanRieng)) return false;
+    if (ctFilter === "chung" && !k.chiaDeu) return false;
+    if (ctFilter === "rieng" && k.chiaDeu) return false;
+    if (ctFilter === "p1" && k.nguoiTraId !== "p1") return false;
+    if (ctFilter === "p2" && k.nguoiTraId !== "p2") return false;
+    if (ctLoai !== "all" && k.loai !== ctLoai) return false;
+    if (q) {
+      const hay = normName(`${k.ten || ""} ${k.gc || ""} ${timLoai(k.loai).ten}`);
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const groups = {};
+  ds.forEach(k => {
+    const key = dauNgay(k.ngay);
+    (groups[key] = groups[key] || []).push(k);
+  });
+  const days = Object.keys(groups).map(Number).sort((a, b) => b - a);
+  const tongLoc = ds.reduce((s, k) => s + (k.soTien || 0), 0);
+
+  let html = renderThangNav();
+
+  html += `<div class="search-row">
+    <span class="search-icon">🔍</span>
+    <input id="ct-search" placeholder="Tìm tên khoản chi, ghi chú..." value="${escapeHtml(ctSearch)}" oninput="onCtSearch(this.value)">
+    ${ctSearch ? `<button class="search-clear" onclick="onCtSearch('')" aria-label="Xóa tìm kiếm">✕</button>` : ""}
+  </div>`;
+
+  html += `<div class="chips">
+    ${[
+      ["all", "Tất cả"],
+      ["chuatt", "Chưa TT"],
+      ["chung", "Chia đều"],
+      ["rieng", "Riêng"],
+      ["p1", p1],
+      ["p2", p2]
+    ].map(([id, lbl]) => `<button class="chip ${ctFilter === id ? "active" : ""}" onclick="setCtFilter('${id}')">${escapeHtml(lbl)}</button>`).join("")}
+  </div>`;
+
+  html += `<div class="chips" style="margin-bottom:6px">
+    <button class="chip ${ctLoai === "all" ? "active" : ""}" onclick="setCtLoai('all')">Tất cả loại</button>
+    ${DS_LOAI.map(l => `<button class="chip ${ctLoai === l.ma ? "active" : ""}" onclick="setCtLoai('${l.ma}')">${l.icon} ${l.ten}</button>`).join("")}
+  </div>`;
+
+  if (days.length === 0) {
+    html += `<div class="empty"><div class="icon">📭</div>${monthList.length === 0 ? "Tháng này chưa có khoản chi nào" : "Không có khoản chi khớp bộ lọc"}</div>`;
+  } else {
+    days.forEach(day => {
+      const itemsOfDay = groups[day].sort((a, b) => b.ngay - a.ngay);
+      const tong = itemsOfDay.reduce((s, k) => s + (k.soTien || 0), 0);
+      html += `<div class="section">
+        <span>${fmtNgay(day)} <span class="muted">${fmtThu(day)}</span></span>
+        <span style="color:var(--primary)">${fmtVnd(tong)}</span>
+      </div>`;
+      itemsOfDay.forEach(k => html += renderItemKhoanChi(k));
+    });
+  }
+
+  html += `<div class="card" style="margin-top:14px">
+    <div class="card-title">${(ctFilter !== "all" || ctLoai !== "all" || ctSearch) ? `TỔNG ĐANG LỌC (${ds.length} KHOẢN)` : `TỔNG THÁNG ${thangHienTai.getMonth() + 1} (${ds.length} KHOẢN)`}</div>
+    <div class="card-big-amount">${fmtVnd(tongLoc)}</div>
+  </div>`;
+
+  return html;
+}
+
+window.onCtSearch = (val) => {
+  ctSearch = val;
+  render();
+  const el = document.getElementById("ct-search");
+  if (el && val) {
+    el.focus();
+    el.setSelectionRange(val.length, val.length);
+  }
+};
+window.setCtFilter = (f) => { ctFilter = f; render(); };
+window.setCtLoai = (l) => { ctLoai = l; render(); };
+
+// ==================== TAB: TỔNG KẾT ====================
+function renderDonutSvg(arr, tong) {
+  const size = 148, stroke = 22, r = (size - stroke) / 2;
+  const cx = size / 2, cy = size / 2;
+  const C = 2 * Math.PI * r;
+  let offset = 0;
+
+  const segs = arr.map(([ma, tien]) => {
+    const lc = timLoai(ma);
+    const frac = tong > 0 ? tien / tong : 0;
+    const len = frac * C;
+    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${lc.mau}" stroke-width="${stroke}" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})" />`;
+    offset += len;
+    return seg;
+  }).join("");
+
+  return `<div class="donut-svg-box">
+    <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--surface-var)" stroke-width="${stroke}"/>
+      ${segs}
+    </svg>
+    <div class="donut-center">
+      <div class="lbl">Tổng chi</div>
+      <div class="val">${fmtGon(tong)}</div>
+    </div>
+  </div>`;
+}
+
+function renderTongKet() {
+  const tu = dauThang(thangHienTai);
+  const den = dauThangSau(thangHienTai);
+  const prevDate = new Date(thangHienTai.getFullYear(), thangHienTai.getMonth() - 1, 1);
+  const tongPrev = khoanChis.filter(k => trongKhoang(k.ngay, dauThang(prevDate), dauThangSau(prevDate))).reduce((s, k) => s + (k.soTien || 0), 0);
+
+  const monthItems = khoanChis.filter(k => trongKhoang(k.ngay, tu, den));
+  const tong = monthItems.reduce((s, k) => s + (k.soTien || 0), 0);
+  const kq = tinhBuTru(tu, den);
+  const p1 = getTenNguoi("p1"), p2 = getTenNguoi("p2");
+
+  const p1TongChi = tongChiNguoi("p1", tu, den);
+  const p2TongChi = tongChiNguoi("p2", tu, den);
+
+  let html = renderThangNav();
+
+  const y = thangHienTai.getFullYear(), m = thangHienTai.getMonth();
+  const firstDay = new Date(y, m, 1).getDay();
+  const offset = (firstDay + 6) % 7;
+  const soNgay = new Date(y, m + 1, 0).getDate();
+  const todayStart = dauNgay(Date.now());
+
+  html += `<div class="lich">
+    <div class="lich-grid">
+      ${["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map(t => `<div class="lich-thu">${t}</div>`).join("")}
+      ${Array(offset).fill("<div></div>").join("")}
+      ${Array.from({ length: soNgay }, (_, i) => {
+        const ngay = i + 1;
+        const d1 = new Date(y, m, ngay).getTime();
+        const d2 = new Date(y, m, ngay + 1).getTime();
+        const dt = khoanChis.filter(k => k.ngay >= d1 && k.ngay < d2).reduce((s, k) => s + (k.soTien || 0), 0);
+        const sel = ngayChon === ngay;
+        const isToday = d1 === todayStart;
+        return `<button class="lich-ngay ${sel ? "chon" : ""} ${isToday ? "today" : ""}" onclick="chonNgay(${ngay})">
+          <div>${ngay}</div>
+          ${dt > 0 ? `<div class="amount">${fmtGon(dt)}</div>` : ""}
+        </button>`;
+      }).join("")}
+    </div>
+    <div class="muted" style="text-align:center;margin-top:8px">👆 Chạm vào ngày để xem chi tiết</div>
+  </div>`;
+
+  if (ngayChon > 0) {
+    const d1 = new Date(y, m, ngayChon).getTime();
+    const d2 = new Date(y, m, ngayChon + 1).getTime();
+    const dsNgay = khoanChis.filter(k => k.ngay >= d1 && k.ngay < d2).sort((a, b) => b.ngay - a.ngay);
+    const tongNgay = dsNgay.reduce((s, k) => s + (k.soTien || 0), 0);
+    html += `<div class="section">
+      <span>📅 Ngày ${ngayChon}/${m + 1}/${y}</span>
+      <span style="color:var(--primary)">${fmtVnd(tongNgay)}</span>
+    </div>`;
+    if (dsNgay.length === 0) html += `<div class="empty">Không có khoản chi nào</div>`;
+    else dsNgay.forEach(k => html += renderItemKhoanChi(k));
+  }
+
+  html += `<div class="section">📊 Tổng kết tháng ${m + 1}</div>
+  <div class="card">
+    <div class="card-title">💸 Tổng chi</div>
+    <div class="card-big-amount">${fmtVnd(tong)}</div>
+    ${renderCompareBadge(tong, tongPrev)}
+    <div class="card-divider"></div>
+    <div style="display:flex;gap:14px">
+      <div style="flex:1">
+        <div class="muted">👤 ${escapeHtml(p1)} đã chi</div>
+        <div style="font-weight:800;font-size:15px">${fmtVnd(p1TongChi)}</div>
+        ${p1TongChi !== kq.p1DaTra ? `<div class="small-note">Chia đều chưa TT: ${fmtVnd(kq.p1DaTra)}</div>` : ""}
+      </div>
+      <div style="flex:1">
+        <div class="muted">👤 ${escapeHtml(p2)} đã chi</div>
+        <div style="font-weight:800;font-size:15px">${fmtVnd(p2TongChi)}</div>
+        ${p2TongChi !== kq.p2DaTra ? `<div class="small-note">Chia đều chưa TT: ${fmtVnd(kq.p2DaTra)}</div>` : ""}
+      </div>
+    </div>
+  </div>`;
+
+  html += `<div class="card">
+    <div class="card-title">⚖️ Số dư cuối tháng</div>
+    <div class="status-box ${kq.daHoa ? "hoa" : "win"}" style="margin-top:6px">
+      ${kq.daHoa
+        ? `<div style="font-weight:800;color:var(--green)">Đã hòa 🎉</div>`
+        : `<div class="direction-line">
+             <span>${kq.nguoiTraId === "p1" ? escapeHtml(p1) : escapeHtml(p2)}</span>
+             <span class="dir-arrow chi">nợ</span>
+             <span>${kq.nguoiNhanId === "p1" ? escapeHtml(p1) : escapeHtml(p2)}</span>
+           </div>
+           <div class="big">${fmtVnd(kq.conLai)}</div>`}
+    </div>
+    ${!kq.daHoa ? `<button class="btn btn-primary" onclick="tatToanChung()">✅ Tất toán ${kq.soKhoanChuaTT} khoản chung</button>` : ""}
+  </div>`;
+
+  const theoLoai = {};
+  monthItems.forEach(k => {
+    theoLoai[k.loai] = (theoLoai[k.loai] || 0) + (k.soTien || 0);
+  });
+  const arr = Object.entries(theoLoai).sort((a, b) => b[1] - a[1]);
+
+  if (arr.length > 0) {
+    html += `<div class="section">🏷 Phân bổ theo loại</div>`;
+    html += `<div class="card">
+      <div class="donut-wrap">
+        ${renderDonutSvg(arr, tong)}
+        <div class="donut-legend">
+          ${arr.map(([ma, tien]) => {
+            const lc = timLoai(ma);
+            const pct = tong > 0 ? (tien * 100 / tong).toFixed(1) : 0;
+            return `<div class="legend-row">
+              <span class="legend-dot" style="background:${lc.mau}"></span>
+              <span style="flex:1">${lc.icon} ${lc.ten}</span>
+              <span class="muted">${pct}%</span>
+              <span style="font-weight:700">${fmtGon(tien)}</span>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>`;
+
+    arr.forEach(([ma, tien]) => {
+      const lc = timLoai(ma);
+      const pct = tong > 0 ? (tien * 100 / tong).toFixed(1) : 0;
+      html += `<div class="card" style="padding:12px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+          <div class="item-icon" style="background:${lc.mau}22;width:36px;height:36px;font-size:17px">${lc.icon}</div>
+          <div style="flex:1">
+            <div style="font-weight:700;font-size:14px">${lc.ten}</div>
+            <div class="muted">${pct}%</div>
+          </div>
+          <div style="font-weight:800">${fmtVnd(tien)}</div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width:${pct}%;background:${lc.mau}"></div>
+        </div>
+      </div>`;
+    });
+  }
+
+  return html;
+}
+
+window.chonNgay = (n) => { ngayChon = (ngayChon === n) ? -1 : n; render(); };
+
+// ==================== TAB: SỔ NỢ (XÂY LẠI MỚI) ====================
+function renderSoNo() {
+  let tongPhaiThu = 0, tongPhaiTra = 0, soQuaHan = 0, soDangNo = 0;
+
+  khoanNos.forEach(k => {
+    const st = getDebtStatus(k);
+    if (!st.daXong && !st.coDu) {
+      soDangNo++;
+      if (k.loai === "THU") tongPhaiThu += st.conLai;
+      else tongPhaiTra += st.conLai;
+      if (st.overdue) soQuaHan++;
+    }
+  });
+  const chenhLechRong = tongPhaiThu - tongPhaiTra;
+
+  const q = normName(snSearch);
+  const filtered = khoanNos.filter(k => {
+    const st = getDebtStatus(k);
+    if (snFilter === "open" && st.daXong) return false;
+    if (snFilter === "thu" && (k.loai !== "THU" || st.daXong)) return false;
+    if (snFilter === "chi" && (k.loai !== "CHI" || st.daXong)) return false;
+    if (snFilter === "overdue" && !st.overdue) return false;
+    if (snFilter === "done" && !st.daXong) return false;
+    if (q) {
+      const hay = normName(`${k.tenNguoiNo || ""} ${k.gc || ""}`);
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  // Sort: overdue first, then due soon, then open before done, then newest
+  const sorted = [...filtered].sort((a, b) => {
+    const sa = getDebtStatus(a), sb = getDebtStatus(b);
+    if (sa.overdue !== sb.overdue) return sa.overdue ? -1 : 1;
+    if (sa.daXong !== sb.daXong) return sa.daXong ? 1 : -1;
+    if (sa.daysLeft !== null && sb.daysLeft !== null && sa.daysLeft !== sb.daysLeft) return sa.daysLeft - sb.daysLeft;
+    return (b.ngay || 0) - (a.ngay || 0);
+  });
+
+  let html = `<div class="card">
+    <div class="debt-summary-grid">
+      <div class="debt-stat-box thu">
+        <div class="debt-stat-lbl">📥 Người khác nợ mình</div>
+        <div class="debt-stat-val">${fmtVnd(tongPhaiThu)}</div>
+      </div>
+      <div class="debt-stat-box chi">
+        <div class="debt-stat-lbl">📤 Mình nợ người khác</div>
+        <div class="debt-stat-val">${fmtVnd(tongPhaiTra)}</div>
+      </div>
+    </div>
+    <div class="debt-net-bar">
+      <span class="muted">⚖️ Chênh lệch ròng</span>
+      <strong style="color:${chenhLechRong > 0 ? "var(--green)" : (chenhLechRong < 0 ? "var(--orange)" : "var(--muted)")}">
+        ${chenhLechRong === 0 ? "0 đ (cân bằng)" : (chenhLechRong > 0 ? `+${fmtVnd(chenhLechRong)}` : `−${fmtVnd(Math.abs(chenhLechRong))}`)}
+      </strong>
+    </div>
+    <div class="debt-badges" style="margin-top:8px">
+      <span class="badge primary">Đang theo dõi: ${soDangNo} khoản</span>
+      ${soQuaHan > 0 ? `<span class="badge red">⏰ ${soQuaHan} quá hạn</span>` : ""}
+    </div>
+  </div>`;
+
+  html += `<div class="segmented">
+    <button class="${snView === "person" ? "active" : ""}" onclick="setSnView('person')">👥 Theo người</button>
+    <button class="${snView === "item" ? "active" : ""}" onclick="setSnView('item')">📄 Theo khoản</button>
+  </div>`;
+
+  html += `<div class="search-row">
+    <span class="search-icon">🔍</span>
+    <input id="sn-search" placeholder="Tìm tên người, ghi chú..." value="${escapeHtml(snSearch)}" oninput="onSnSearch(this.value)">
+    ${snSearch ? `<button class="search-clear" onclick="onSnSearch('')" aria-label="Xóa tìm kiếm">✕</button>` : ""}
+  </div>`;
+
+  html += `<div class="chips" style="margin-bottom:8px">
+    ${[
+      ["open", "Đang nợ"],
+      ["thu", "Họ nợ mình"],
+      ["chi", "Mình nợ họ"],
+      ["overdue", soQuaHan > 0 ? `Quá hạn (${soQuaHan})` : "Quá hạn"],
+      ["done", "Đã xong"],
+      ["all", "Tất cả"]
+    ].map(([id, lbl]) => {
+      let cls = "chip";
+      if (snFilter === id) {
+        if (id === "thu") cls += " active-green";
+        else if (id === "chi") cls += " active-orange";
+        else cls += " active";
+      }
+      return `<button class="${cls}" onclick="setSnFilter('${id}')">${lbl}</button>`;
+    }).join("")}
+  </div>`;
+
+  if (sorted.length === 0) {
+    html += `<div class="empty"><div class="icon">✨</div>${khoanNos.length === 0 ? "Chưa có khoản nợ nào" : "Không có khoản nợ khớp bộ lọc"}</div>`;
+  } else if (snView === "person") {
+    html += renderSoNoTheoNguoi(sorted);
+  } else {
+    sorted.forEach(kn => html += renderDebtCard(kn));
+  }
+
+  // Extra space so docked action bar never overlaps the last item
+  html += `<div style="height:76px"></div>`;
+
+  html += `<div class="debt-fab-bar">
+    <button class="thu" onclick="moThemNo('THU')">📥 Họ nợ mình</button>
+    <button class="chi" onclick="moThemNo('CHI')">📤 Mình nợ họ</button>
+  </div>`;
+
+  return html;
+}
+
+function renderSoNoTheoNguoi(items) {
+  const groups = new Map();
+  items.forEach(kn => {
+    const key = normName(kn.tenNguoiNo || "Không tên");
+    if (!groups.has(key)) {
+      groups.set(key, { key, name: kn.tenNguoiNo || "Không tên", items: [], thu: 0, chi: 0, overdue: 0 });
+    }
+    const g = groups.get(key);
+    g.items.push(kn);
+    const st = getDebtStatus(kn);
+    if (st.overdue) g.overdue++;
+    const signed = (kn.soTien || 0) - (kn.daTraBaoNhieu || 0);
+    if (kn.loai === "THU") g.thu += signed;
+    else g.chi += signed;
+  });
+
+  const arr = [...groups.values()].sort((a, b) => {
+    if (a.overdue !== b.overdue) return b.overdue - a.overdue;
+    return Math.abs(b.thu - b.chi) - Math.abs(a.thu - a.chi);
+  });
+
+  return arr.map(g => {
+    const net = g.thu - g.chi; // >0: họ nợ mình, <0: mình nợ họ
+    const isOpen = snExpanded.has(g.key);
+    const cardCls = g.overdue > 0 ? "overdue" : (net > 0 ? "thu" : (net < 0 ? "chi" : "done"));
+    const dirHtml = net > 0
+      ? `${escapeHtml(g.name)} <span class="arrow-badge thu">nợ</span> Mình`
+      : (net < 0 ? `Mình <span class="arrow-badge chi">nợ</span> ${escapeHtml(g.name)}` : `${escapeHtml(g.name)} <span class="arrow-badge hoa">đã hòa</span>`);
+
+    return `<div class="debt-card ${cardCls}">
+      <div class="debt-card-top" onclick="toggleDebtGroup('${escapeHtml(g.key).replace(/'/g, "\\'")}')">
+        <div style="flex:1;min-width:0">
+          <div class="debt-who">${dirHtml}</div>
+          <div class="debt-badges">
+            <span class="badge">${g.items.length} khoản</span>
+            ${g.overdue > 0 ? `<span class="badge red">⏰ ${g.overdue} quá hạn</span>` : ""}
+            ${g.thu > 0 && g.chi > 0 ? `<span class="badge primary">Bù trừ ${fmtGon(Math.min(g.thu, g.chi))}</span>` : ""}
+          </div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:17px;font-weight:800;color:${net > 0 ? "var(--green)" : (net < 0 ? "var(--orange)" : "var(--muted)")}">
+            ${net === 0 ? "0 đ" : fmtVnd(Math.abs(net))}
+          </div>
+          <div class="small-note">${isOpen ? "Thu gọn ▲" : "Chi tiết ▼"}</div>
+        </div>
+      </div>
+      ${isOpen ? `<div class="debt-group-children">
+        ${g.items.map(kn => {
+          const st = getDebtStatus(kn);
+          const color = st.coDu ? "var(--blue)" : (st.daXong ? "var(--muted)" : (kn.loai === "THU" ? "var(--green)" : "var(--orange)"));
+          return `<div class="debt-sub-row" onclick="xemChiTietNo('${kn.id}')">
+            <div style="min-width:0;flex:1">
+              <div style="font-weight:700;font-size:13px">${getDebtDirectionText(kn)}</div>
+              <div class="small-note">${fmtNgay(kn.ngay)}${kn.gc ? " • " + escapeHtml(kn.gc) : ""}</div>
+            </div>
+            <div style="text-align:right;font-weight:800;color:${color}">
+              ${st.daXong ? "Đã xong" : (st.coDu ? `Dư ${fmtVnd(st.duThua)}` : fmtVnd(st.conLai))}
+            </div>
+          </div>`;
+        }).join("")}
+      </div>` : ""}
+    </div>`;
+  }).join("");
+}
+
+function renderDebtCard(kn) {
+  const st = getDebtStatus(kn);
+  const laThu = kn.loai === "THU";
+  const cls = st.overdue ? "overdue" : (st.coDu ? "du" : (st.daXong ? "done" : (laThu ? "thu" : "chi")));
+  const amtColor = st.coDu ? "var(--blue)" : (st.daXong ? "var(--muted)" : (laThu ? "var(--green)" : "var(--orange)"));
+
+  return `<div class="debt-card ${cls}">
+    <div class="debt-card-top" onclick="xemChiTietNo('${kn.id}')">
+      <div style="flex:1;min-width:0">
+        <div class="debt-who">${getDebtDirectionText(kn)}</div>
+        <div class="item-sub">${fmtGio(kn.ngay)}${kn.gc ? " • " + escapeHtml(kn.gc) : ""}</div>
+        <div class="debt-badges">
+          ${getDueBadgeHtml(st)}
+          ${st.daTra > 0 && !st.daXong ? `<span class="badge green">${laThu ? "Đã thu" : "Đã trả"}: ${fmtGon(st.daTra)}</span>` : ""}
+          ${(kn.lichSuTra || []).length > 0 ? `<span class="badge">${kn.lichSuTra.length} lần GD</span>` : ""}
+        </div>
+      </div>
+      <div style="text-align:right;flex-shrink:0">
+        ${st.coDu
+          ? `<div class="small-note" style="color:var(--blue);font-weight:700">${laThu ? "Thu dư" : "Trả dư"}</div><div style="font-size:17px;font-weight:800;color:var(--blue)">${fmtVnd(st.duThua)}</div>`
+          : st.daXong
+          ? `<div class="badge green">✅ Đã xong</div><div class="small-note" style="margin-top:2px">${fmtVnd(st.tong)}</div>`
+          : `<div class="small-note">${laThu ? "Còn thu" : "Còn trả"}</div><div style="font-size:17px;font-weight:800;color:${amtColor}">${fmtVnd(st.conLai)}</div>`}
+      </div>
+    </div>
+    ${st.daTra > 0 && !st.daXong && !st.coDu ? `
+      <div class="progress-track">
+        <div class="progress-fill" style="width:${st.pct}%;background:${laThu ? "var(--green)" : "var(--orange)"}"></div>
+      </div>` : ""}
+    ${!st.daXong ? `
+      <div class="debt-actions">
+        <button class="btn btn-small ${laThu ? "btn-green" : "btn-orange"}" onclick="moTraNhanh('${kn.id}')">
+          💰 ${laThu ? "Thu nhanh" : "Trả nhanh"}
+        </button>
+        ${laThu ? `<button class="btn btn-small btn-soft" onclick="copyNhacNo('${kn.id}')">📋 Nhắc nợ</button>` : ""}
+        <button class="btn btn-small btn-soft" onclick="suaNo('${kn.id}')">✏️ Sửa</button>
+      </div>` : ""}
+  </div>`;
+}
+
+window.setSnView = (v) => { snView = v; render(); };
+window.setSnFilter = (f) => { snFilter = f; render(); };
+window.onSnSearch = (val) => {
+  snSearch = val;
+  render();
+  const el = document.getElementById("sn-search");
+  if (el && val) {
+    el.focus();
+    el.setSelectionRange(val.length, val.length);
+  }
+};
+window.toggleDebtGroup = (key) => {
+  if (snExpanded.has(key)) snExpanded.delete(key);
+  else snExpanded.add(key);
+  render();
+};
+
+window.copyNhacNo = (id) => {
+  const kn = khoanNos.find(x => x.id === id);
+  if (!kn) return;
+  const st = getDebtStatus(kn);
+  const han = kn.hanTra ? ` (hẹn trả ${fmtNgay(kn.hanTra)})` : "";
+  const msg = `Chào ${kn.tenNguoiNo}, mình nhắc nhẹ khoản ${fmtVnd(kn.soTien)} hôm ${fmtNgay(kn.ngay)}${han}${st.daTra > 0 ? `, đã gửi ${fmtVnd(st.daTra)}` : ""}, còn lại ${fmtVnd(st.conLai)} nhé. Khi nào tiện chuyển mình nha!`;
+  copyText(msg, "Đã copy tin nhắn nhắc nợ!");
+};
+
+// ====== CHI TIẾT KHOẢN NỢ + LỊCH SỬ TRẢ ======
+window.xemChiTietNo = (id) => {
+  const kn = khoanNos.find(x => x.id === id);
+  if (!kn) return;
+  const st = getDebtStatus(kn);
+  const laThu = kn.loai === "THU";
+  const ls = Array.isArray(kn.lichSuTra) ? [...kn.lichSuTra].sort((a, b) => b.ngay - a.ngay) : [];
+  const tongLichSu = ls.reduce((s, r) => s + (r.soTien || 0), 0);
+  const phanCu = Math.max(0, (kn.daTraBaoNhieu || 0) - tongLichSu);
+
+  let html = `
+    <div style="margin-bottom:12px">
+      <div class="debt-who" style="font-size:17px">${getDebtDirectionText(kn)}</div>
+      <div class="debt-badges">
+        ${getDueBadgeHtml(st)}
+        <span class="badge">${fmtGio(kn.ngay)}</span>
+      </div>
+    </div>
+
+    <div class="card" style="background:var(--surface-var);border:none;padding:12px">
+      <div class="card-row"><span class="lbl">Số tiền gốc</span><span class="val">${fmtVnd(st.tong)}</span></div>
+      <div class="card-row"><span class="lbl">${laThu ? "Đã thu" : "Đã trả"}</span><span class="val" style="color:var(--green)">${fmtVnd(st.daTra)}</span></div>
+      <div class="card-divider"></div>
+      <div class="card-row">
+        <span class="lbl">${st.coDu ? (laThu ? "Thu dư (cần trả lại)" : "Trả dư (họ trả lại)") : (laThu ? "Còn phải thu" : "Còn phải trả")}</span>
+        <span class="val" style="font-size:18px;color:${st.coDu ? "var(--blue)" : (st.daXong ? "var(--green)" : (laThu ? "var(--green)" : "var(--orange)"))}">
+          ${st.coDu ? fmtVnd(st.duThua) : (st.daXong ? "Đã tất toán 🎉" : fmtVnd(st.conLai))}
+        </span>
+      </div>
+    </div>
+
+    ${kn.hanTra ? `<div class="card-row"><span class="lbl">Ngày hẹn trả</span><span class="val">${fmtNgay(kn.hanTra)}</span></div>` : ""}
+    ${kn.gc ? `<div class="card-row" style="flex-direction:column;align-items:flex-start"><span class="lbl">Ghi chú</span><span class="val" style="text-align:left">${escapeHtml(kn.gc)}</span></div>` : ""}
+
+    <div class="section" style="margin-top:14px">
+      <span>🧾 Lịch sử ${laThu ? "thu" : "trả"} (${ls.length + (phanCu > 0 ? 1 : 0)})</span>
+    </div>
+    <div class="history-list">
+      ${phanCu > 0 ? `<div class="history-item">
+        <div style="flex:1">
+          <div style="font-weight:700">${laThu ? "Đã thu" : "Đã trả"} trước đó</div>
+          <div class="small-note">Dữ liệu cũ chưa tách đợt</div>
+        </div>
+        <div style="font-weight:800;color:var(--green)">+${fmtVnd(phanCu)}</div>
+      </div>` : ""}
+      ${ls.length === 0 && phanCu === 0 ? `<div class="small-note" style="padding:8px 0">Chưa có lần ${laThu ? "thu" : "trả"} nào</div>` : ""}
+      ${ls.map(r => `<div class="history-item">
+        <div style="flex:1">
+          <div style="font-weight:700;color:var(--green)">+${fmtVnd(r.soTien)}</div>
+          <div class="small-note">${fmtGio(r.ngay)}${r.gc ? " • " + escapeHtml(r.gc) : ""}</div>
+        </div>
+        <button class="history-del" title="Hoàn tác lần này" onclick="xoaLanTra('${kn.id}','${r.id}')">✕</button>
+      </div>`).join("")}
+    </div>
+
+    <div class="btn-row" style="margin-top:14px">
+      ${!st.daXong ? `<button class="btn ${laThu ? "btn-green" : "btn-orange"}" onclick="moTraNhanh('${kn.id}')">💰 ${laThu ? "Thu thêm" : "Trả thêm"}</button>` : ""}
+      <button class="btn btn-secondary" onclick="suaNo('${kn.id}')">✏️ Sửa</button>
+    </div>
+    ${laThu && !st.daXong ? `<button class="btn btn-soft" onclick="copyNhacNo('${kn.id}')">📋 Copy tin nhắn nhắc nợ</button>` : ""}
+  `;
+  moModal("Chi tiết khoản nợ", html);
+};
+
+window.xoaLanTra = async (noId, entryId) => {
+  const kn = khoanNos.find(x => x.id === noId);
+  if (!kn) return;
+  if (!confirm("Hoàn tác lần thanh toán này?")) return;
+  const ls = (kn.lichSuTra || []).filter(r => r.id !== entryId);
+  const removed = (kn.lichSuTra || []).find(r => r.id === entryId);
+  const newTotal = Math.max(0, (kn.daTraBaoNhieu || 0) - (removed?.soTien || 0));
+  try {
+    await updateDoc(doc(db, "houses", maNha, "khoanNos", noId), {
+      lichSuTra: ls,
+      daTraBaoNhieu: newTotal
+    });
+    toast("Đã hoàn tác");
+    setTimeout(() => xemChiTietNo(noId), 80);
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+// ====== THU / TRẢ NHANH ======
+let _tnEdit = { id: null, soTien: "", gc: "", ngay: null };
+
+window.moTraNhanh = (id) => {
+  const kn = khoanNos.find(x => x.id === id);
+  if (!kn) return;
+  const st = getDebtStatus(kn);
+  const laThu = kn.loai === "THU";
+  _tnEdit = { id, soTien: "", gc: "", ngay: Date.now() };
+
+  const html = `
+    <div class="card" style="background:var(--surface-var);border:none;padding:12px">
+      <div class="debt-who">${getDebtDirectionText(kn)}</div>
+      <div class="small-note" style="margin-top:4px">${laThu ? "Còn phải thu" : "Còn phải trả"}: <b>${fmtVnd(st.conLai)}</b></div>
+    </div>
+
+    <label class="field-label">${laThu ? "Số tiền thu lần này (VNĐ)" : "Số tiền trả lần này (VNĐ)"}</label>
+    <input id="tn-sotien" class="money-input" type="text" inputmode="numeric" placeholder="0" autofocus>
+    <div class="quick-amounts">
+      <button type="button" class="quick-pill" onclick="setTnAmount(${Math.floor(st.conLai / 2)})">1/2 (${fmtGon(Math.floor(st.conLai / 2))})</button>
+      <button type="button" class="quick-pill" onclick="setTnAmount(${st.conLai})">Hết (${fmtGon(st.conLai)})</button>
+      <button type="button" class="quick-pill" onclick="addTnAmount(50000)">+50k</button>
+      <button type="button" class="quick-pill" onclick="addTnAmount(100000)">+100k</button>
+    </div>
+
+    <label class="field-label">Ngày giờ</label>
+    <input type="datetime-local" id="tn-ngay" value="${tsToLocalInput(_tnEdit.ngay)}">
+
+    <label class="field-label">Ghi chú (tuỳ chọn)</label>
+    <input id="tn-gc" placeholder="VD: chuyển khoản VCB...">
+
+    <button class="btn ${laThu ? "btn-green" : "btn-orange"}" onclick="luuTraNhanh()">✅ Xác nhận ${laThu ? "đã thu" : "đã trả"}</button>
+  `;
+  moModal(laThu ? "Ghi nhận thu nợ" : "Ghi nhận trả nợ", html);
+  bindMoneyInput(document.getElementById("tn-sotien"), (v) => { _tnEdit.soTien = v; });
+  document.getElementById("tn-gc").oninput = (e) => { _tnEdit.gc = e.target.value; };
+};
+
+window.setTnAmount = (n) => {
+  _tnEdit.soTien = String(n);
+  const el = document.getElementById("tn-sotien");
+  if (el) el.value = fmtNum(n);
+};
+window.addTnAmount = (delta) => {
+  const next = parseMoney(_tnEdit.soTien) + delta;
+  window.setTnAmount(next);
+};
+
+window.luuTraNhanh = async () => {
+  const kn = khoanNos.find(x => x.id === _tnEdit.id);
+  if (!kn) return;
+  const amount = parseMoney(_tnEdit.soTien);
+  if (amount <= 0) return toast("Nhập số tiền hợp lệ");
+  const ngayInp = document.getElementById("tn-ngay");
+  const ngay = ngayInp?.value ? localInputToTs(ngayInp.value) : Date.now();
+  const gc = (document.getElementById("tn-gc")?.value || "").trim();
+
+  const ls = Array.isArray(kn.lichSuTra) ? [...kn.lichSuTra] : [];
+  ls.push({ id: newId("p"), ngay, soTien: amount, gc });
+  const daTraMoi = (kn.daTraBaoNhieu || 0) + amount;
+
+  try {
+    await updateDoc(doc(db, "houses", maNha, "khoanNos", kn.id), {
+      daTraBaoNhieu: daTraMoi,
+      lichSuTra: ls
+    });
+    toast(`✅ Đã ${kn.loai === "THU" ? "thu" : "trả"} ${fmtVnd(amount)}`);
+    dongModal();
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+// ====== THÊM / SỬA KHOẢN NỢ ======
+let _knEdit = { id: null, loai: "THU", tenNguoiNo: "", soTien: "", daTraBaoNhieu: 0, soThem: "", ngay: null, hanTra: null, nguoiGhiId: "chung", gc: "", lichSuTra: [] };
+
+window.moThemNo = (loai) => {
+  _knEdit = {
+    id: null, loai: loai || "THU", tenNguoiNo: "", soTien: "",
+    daTraBaoNhieu: 0, soThem: "", ngay: Date.now(), hanTra: null,
+    nguoiGhiId: "chung", gc: "", lichSuTra: []
+  };
+  veModalNo();
+};
+
+window.suaNo = (id) => {
+  const kn = khoanNos.find(x => x.id === id);
+  if (!kn) return;
+  _knEdit = {
+    id: kn.id,
+    loai: kn.loai || "THU",
+    tenNguoiNo: kn.tenNguoiNo || "",
+    soTien: String(kn.soTien || ""),
+    daTraBaoNhieu: kn.daTraBaoNhieu || 0,
+    soThem: "", // FIX: luôn reset để không bị rò rỉ từ lần mở modal trước
+    ngay: kn.ngay || Date.now(),
+    hanTra: kn.hanTra || null,
+    nguoiGhiId: kn.nguoiGhiId || "chung",
+    gc: kn.gc || "",
+    lichSuTra: Array.isArray(kn.lichSuTra) ? [...kn.lichSuTra] : []
+  };
+  veModalNo();
+};
+
+function veModalNo() {
+  const laThu = _knEdit.loai === "THU";
+  const p1 = getTenNguoi("p1"), p2 = getTenNguoi("p2");
+
+  const html = `
+    <label class="field-label" style="margin-top:0">Ai nợ ai?</label>
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <button type="button" class="chip ${laThu ? "active-green" : ""}" id="kn-loai-thu" style="flex:1;padding:11px;text-align:center">
+        📥 Họ nợ mình
+      </button>
+      <button type="button" class="chip ${!laThu ? "active-orange" : ""}" id="kn-loai-chi" style="flex:1;padding:11px;text-align:center">
+        📤 Mình nợ họ
+      </button>
+    </div>
+
+    <label class="field-label" id="kn-ten-lbl">${laThu ? "Tên người nợ mình" : "Tên người mình nợ"}</label>
+    <input id="kn-ten" placeholder="${laThu ? "VD: Anh Nam..." : "VD: Bạn Minh..."}" value="${escapeHtml(_knEdit.tenNguoiNo)}">
+
+    <label class="field-label">Khoản nợ của</label>
+    <div class="chips" id="kn-owner">
+      <button type="button" class="chip ${_knEdit.nguoiGhiId === "chung" ? "active" : ""}" data-owner="chung">Chung 2 người</button>
+      <button type="button" class="chip ${_knEdit.nguoiGhiId === "p1" ? "active" : ""}" data-owner="p1">${escapeHtml(p1)}</button>
+      <button type="button" class="chip ${_knEdit.nguoiGhiId === "p2" ? "active" : ""}" data-owner="p2">${escapeHtml(p2)}</button>
+    </div>
+
+    <label class="field-label">Số tiền nợ gốc (VNĐ)</label>
+    <input id="kn-tong" class="money-input" type="text" inputmode="numeric" placeholder="0" value="${fmtNum(_knEdit.soTien)}">
+    <div class="quick-amounts">
+      <button type="button" class="quick-pill" onclick="addKnTong(50000)">+50k</button>
+      <button type="button" class="quick-pill" onclick="addKnTong(100000)">+100k</button>
+      <button type="button" class="quick-pill" onclick="addKnTong(500000)">+500k</button>
+      <button type="button" class="quick-pill" onclick="addKnTong(1000000)">+1M</button>
+    </div>
+
+    <label class="field-label">Ngày ghi nợ</label>
+    <input type="datetime-local" id="kn-ngay-input" value="${tsToLocalInput(_knEdit.ngay || Date.now())}">
+
+    <label class="field-label">Ngày hẹn trả (tuỳ chọn)</label>
+    <input type="date" id="kn-han-input" value="${tsToDateInput(_knEdit.hanTra)}">
+
+    <div id="kn-preview" style="margin-top:10px"></div>
+
+    <label class="field-label">Ghi chú</label>
+    <textarea id="kn-gc" placeholder="VD: mượn tiền mua đồ...">${escapeHtml(_knEdit.gc)}</textarea>
+
+    <button class="btn btn-primary" onclick="luuNo()">💾 ${_knEdit.id ? "CẬP NHẬT" : "LƯU"}</button>
+    ${_knEdit.id ? `<button class="btn btn-danger" onclick="xoaNo('${_knEdit.id}')">🗑 XÓA</button>` : ""}
+  `;
+  moModal(_knEdit.id ? "Sửa khoản nợ" : "Thêm khoản nợ", html);
+  capNhatPreviewNo();
+
+  // FIX: switch type in-place without closing/reopening modal
+  const updateTypeUI = () => {
+    const isT = _knEdit.loai === "THU";
+    document.getElementById("kn-loai-thu").className = `chip ${isT ? "active-green" : ""}`;
+    document.getElementById("kn-loai-chi").className = `chip ${!isT ? "active-orange" : ""}`;
+    document.getElementById("kn-ten-lbl").textContent = isT ? "Tên người nợ mình" : "Tên người mình nợ";
+    document.getElementById("kn-ten").placeholder = isT ? "VD: Anh Nam..." : "VD: Bạn Minh...";
+    capNhatPreviewNo();
+  };
+  document.getElementById("kn-loai-thu").onclick = () => { _knEdit.loai = "THU"; updateTypeUI(); };
+  document.getElementById("kn-loai-chi").onclick = () => { _knEdit.loai = "CHI"; updateTypeUI(); };
+
+  document.querySelectorAll("#kn-owner .chip").forEach(b => {
+    b.onclick = () => {
+      _knEdit.nguoiGhiId = b.dataset.owner;
+      document.querySelectorAll("#kn-owner .chip").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      capNhatPreviewNo();
+    };
+  });
+
+  document.getElementById("kn-ten").oninput = (e) => { _knEdit.tenNguoiNo = e.target.value; capNhatPreviewNo(); };
+  bindMoneyInput(document.getElementById("kn-tong"), (v) => { _knEdit.soTien = v; capNhatPreviewNo(); });
+  document.getElementById("kn-gc").oninput = (e) => { _knEdit.gc = e.target.value; };
+}
+
+window.addKnTong = (delta) => {
+  const next = parseMoney(_knEdit.soTien) + delta;
+  _knEdit.soTien = String(next);
+  const el = document.getElementById("kn-tong");
+  if (el) el.value = fmtNum(next);
+  capNhatPreviewNo();
+};
+
+function capNhatPreviewNo() {
+  const el = document.getElementById("kn-preview");
+  if (!el) return;
+  const tong = parseMoney(_knEdit.soTien);
+  if (tong <= 0) { el.innerHTML = ""; return; }
+  const owner = getNhanChuSoHuu(_knEdit.nguoiGhiId);
+  const ten = escapeHtml(_knEdit.tenNguoiNo.trim() || "...");
+  const laThu = _knEdit.loai === "THU";
+  const conLai = Math.max(0, tong - (_knEdit.daTraBaoNhieu || 0));
+
+  el.innerHTML = `<div class="status-box ${laThu ? "hoa" : "no"}" style="margin-top:0">
+    <div class="direction-line">
+      ${laThu
+        ? `<span>${ten}</span> <span class="dir-arrow thu">nợ</span> <span>${escapeHtml(owner)}</span>`
+        : `<span>${escapeHtml(owner)}</span> <span class="dir-arrow chi">nợ</span> <span>${ten}</span>`}
+    </div>
+    <div class="big">${fmtVnd(tong)}</div>
+    ${_knEdit.daTraBaoNhieu > 0 ? `<div class="small-note">Đã ${laThu ? "thu" : "trả"}: ${fmtVnd(_knEdit.daTraBaoNhieu)} • Còn lại: ${fmtVnd(conLai)}</div>` : ""}
+  </div>`;
+}
+
+window.luuNo = async () => {
+  const ten = _knEdit.tenNguoiNo.trim();
+  const soTien = parseMoney(_knEdit.soTien);
+  if (!ten) return toast("Nhập tên người");
+  if (soTien <= 0) return toast("Nhập số tiền hợp lệ");
+
+  const ngayInp = document.getElementById("kn-ngay-input");
+  const hanInp = document.getElementById("kn-han-input");
+  const ngay = ngayInp?.value ? localInputToTs(ngayInp.value) : (_knEdit.ngay || Date.now());
+  const hanTra = hanInp?.value ? dateInputToTs(hanInp.value) : null;
+
+  const data = {
+    loai: _knEdit.loai,
+    tenNguoiNo: ten,
+    soTien,
+    ngay,
+    gc: _knEdit.gc.trim(),
+    daTraBaoNhieu: _knEdit.daTraBaoNhieu || 0,
+    hanTra,
+    nguoiGhiId: _knEdit.nguoiGhiId || "chung",
+    lichSuTra: _knEdit.lichSuTra || []
+  };
+
+  try {
+    if (_knEdit.id) {
+      await updateDoc(doc(db, "houses", maNha, "khoanNos", _knEdit.id), data);
+      toast("Đã cập nhật khoản nợ");
+    } else {
+      await setDoc(doc(db, "houses", maNha, "khoanNos", newId("n")), data);
+      toast("Đã thêm khoản nợ");
+    }
+    dongModal();
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+window.xoaNo = async (id) => {
+  if (!confirm("Xóa khoản nợ này?")) return;
+  try {
+    await deleteDoc(doc(db, "houses", maNha, "khoanNos", id));
+    toast("Đã xóa");
+    dongModal();
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+// ==================== TAB: CÀI ĐẶT ====================
+function renderCaiDat() {
+  const p1 = getTenNguoi("p1"), p2 = getTenNguoi("p2");
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  return `
+  <div class="card">
+    <div class="card-title">🏠 Mã nhà</div>
+    <div style="font-size:26px;font-weight:800;letter-spacing:5px;text-align:center;padding:10px 0">${maNha}</div>
+    <div class="muted" style="text-align:center">Chia sẻ mã này để 2 người cùng đồng bộ</div>
+    <button class="btn btn-secondary" onclick="copyMaNha()">📋 Copy mã nhà</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🎨 Giao diện</div>
+    <div class="switch-row" style="margin-top:0">
+      <div class="info">
+        <div class="lbl">Chế độ tối (Dark Mode)</div>
+        <div class="sub">Dịu mắt khi dùng ban đêm</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="cd-dark-switch" ${isDark ? "checked" : ""} onchange="toggleTheme()">
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">👥 Hai người dùng</div>
+    <input id="cd-ten1" value="${escapeHtml(p1)}" placeholder="Tên người 1">
+    <input id="cd-ten2" value="${escapeHtml(p2)}" placeholder="Tên người 2">
+    <button class="btn btn-primary" onclick="luuTen()">💾 Lưu tên</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">💾 Sao lưu / Xuất dữ liệu</div>
+    <div class="muted" style="margin-bottom:8px">
+      File backup JSON dùng được cho <b>cả web lẫn app Android</b>
+    </div>
+    <button class="btn btn-primary" onclick="xuatBackup()">📤 Xuất backup (.json)</button>
+    <button class="btn btn-secondary" onclick="xuatCsv()">📊 Xuất Excel / CSV</button>
+    <button class="btn btn-soft" onclick="chonFolderBackup()">📁 Chọn folder lưu mặc định</button>
+    <button class="btn btn-secondary" onclick="nhapBackup()">📥 Phục hồi từ file (.json)</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🗑 Vùng nguy hiểm</div>
+    <div class="muted">Xóa toàn bộ dữ liệu (khoản chi, thanh toán, sổ nợ)</div>
+    <button class="btn btn-danger" onclick="xoaHet()">XÓA TOÀN BỘ DỮ LIỆU</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🚪 Thoát nhà</div>
+    <div class="muted">Chuyển sang nhà khác hoặc tạo nhà mới</div>
+    <button class="btn btn-secondary" onclick="thoatNha()">Thoát nhà này</button>
+  </div>
+  `;
+}
+
+window.copyMaNha = () => copyText(maNha, "Đã copy mã nhà!");
+
+window.luuTen = async () => {
+  const t1 = document.getElementById("cd-ten1").value.trim();
+  const t2 = document.getElementById("cd-ten2").value.trim();
+  if (!t1 || !t2) return toast("Nhập đủ tên");
+  await updateDoc(doc(db, "houses", maNha), {
+    nguois: [{ id: "p1", ten: t1 }, { id: "p2", ten: t2 }]
+  });
+  toast("Đã lưu tên");
+};
+
+window.xoaHet = async () => {
+  if (!confirm("XÓA TOÀN BỘ dữ liệu? Không thể hoàn tác!")) return;
+  if (!confirm("Xác nhận lần 2: Bạn chắc chắn muốn xóa sạch dữ liệu nhà " + maNha + "?")) return;
+  try {
+    const ops = [
+      ...khoanChis.map(k => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanChis", k.id) })),
+      ...thanhToans.map(t => ({ type: "delete", ref: doc(db, "houses", maNha, "thanhToans", t.id) })),
+      ...khoanNos.map(n => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanNos", n.id) }))
+    ];
+    await commitBatchOps(ops);
+    toast("Đã xóa hết dữ liệu!");
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+window.thoatNha = () => {
+  if (!confirm("Thoát khỏi nhà này?")) return;
+  localStorage.removeItem("maNha");
+  location.reload();
+};
+
+window.tatToanChung = async () => {
+  const tu = dauThang(thangHienTai), den = dauThangSau(thangHienTai);
+  const ds = khoanChis.filter(k => k.chiaDeu && !k.daThanhToanRieng && trongKhoang(k.ngay, tu, den));
+  if (ds.length === 0) return toast("Không có khoản nào cần tất toán");
+  if (!confirm(`Đánh dấu ${ds.length} khoản chi chung tháng ${thangHienTai.getMonth() + 1} là đã thanh toán?`)) return;
+  try {
+    const ops = ds.map(k => ({
+      type: "update",
+      ref: doc(db, "houses", maNha, "khoanChis", k.id),
+      data: { daThanhToanRieng: true }
+    }));
+    await commitBatchOps(ops);
+    toast(`✅ Đã tất toán ${ds.length} khoản`);
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+// ==================== MODAL ====================
+window.dongModal = () => document.getElementById("modal").classList.remove("active");
+window.onModalBackdropClick = (e) => {
+  if (e.target && e.target.id === "modal") dongModal();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.getElementById("modal").classList.contains("active")) {
+    dongModal();
+  }
+});
+
+function moModal(title, html) {
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-body").innerHTML = html;
+  document.getElementById("modal").classList.add("active");
+}
+
+// ==================== THÊM / SỬA KHOẢN CHI ====================
+let _kcEdit = { ten: "", soTien: "", loai: "AN", nguoiTraId: "p1", chiaDeu: true, gc: "", ngay: null, id: null, daThanhToanRieng: false };
+
+window.moThemKhoanChi = () => {
+  _kcEdit = { ten: "", soTien: "", loai: "AN", nguoiTraId: "p1", chiaDeu: true, gc: "", ngay: Date.now(), id: null, daThanhToanRieng: false };
+  veModalKhoanChi("Thêm khoản chi");
+};
+window.themKhoanChi = moThemKhoanChi;
+
+function veModalKhoanChi(title) {
+  const p1 = getTenNguoi("p1"), p2 = getTenNguoi("p2");
+  const html = `
+    <label class="field-label" style="margin-top:0">Số tiền (VNĐ)</label>
+    <input id="kc-sotien" class="money-input" type="text" inputmode="numeric" placeholder="0" value="${fmtNum(_kcEdit.soTien)}">
+    <div class="quick-amounts">
+      <button type="button" class="quick-pill" onclick="addKcAmount(10000)">+10k</button>
+      <button type="button" class="quick-pill" onclick="addKcAmount(50000)">+50k</button>
+      <button type="button" class="quick-pill" onclick="addKcAmount(100000)">+100k</button>
+      <button type="button" class="quick-pill" onclick="addKcAmount(500000)">+500k</button>
+    </div>
+
+    <label class="field-label">Tên khoản chi</label>
+    <input id="kc-ten" placeholder="VD: Đi chợ..." value="${escapeHtml(_kcEdit.ten)}">
+
+    <label class="field-label">Phân loại</label>
+    <div class="chips" id="kc-loai">
+      ${DS_LOAI.map(l => `<button type="button" class="chip ${_kcEdit.loai === l.ma ? "active" : ""}" data-ma="${l.ma}">${l.icon} ${l.ten}</button>`).join("")}
+    </div>
+
+    <label class="field-label">Ai trả tiền?</label>
+    <div class="nguoi-tra" id="kc-nguoi">
+      <button type="button" data-id="p1" class="${_kcEdit.nguoiTraId === "p1" ? "active" : ""}">
+        <span class="avatar">${escapeHtml((p1[0] || "1").toUpperCase())}</span>${escapeHtml(p1)}
+      </button>
+      <button type="button" data-id="p2" class="${_kcEdit.nguoiTraId === "p2" ? "active" : ""}">
+        <span class="avatar">${escapeHtml((p2[0] || "2").toUpperCase())}</span>${escapeHtml(p2)}
+      </button>
+    </div>
+
+    <div class="switch-row">
+      <div class="info">
+        <div class="lbl">Chia đều 50/50</div>
+        <div class="sub" id="kc-chia-sub"></div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="kc-chia" ${_kcEdit.chiaDeu ? "checked" : ""}>
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <label class="field-label">Ngày giờ</label>
+    <input type="datetime-local" id="kc-ngay-input" value="${tsToLocalInput(_kcEdit.ngay || Date.now())}">
+
+    <label class="field-label">Ghi chú</label>
+    <textarea id="kc-gc" placeholder="Tuỳ chọn...">${escapeHtml(_kcEdit.gc)}</textarea>
+
+    <button class="btn btn-primary" onclick="luuKhoanChi()">💾 LƯU</button>
+    ${_kcEdit.id ? `<button class="btn btn-danger" onclick="xoaKhoanChi('${_kcEdit.id}')">🗑 XÓA</button>` : ""}
+  `;
+  moModal(title, html);
+  capNhatKcSub();
+
+  bindMoneyInput(document.getElementById("kc-sotien"), (v) => { _kcEdit.soTien = v; });
+  document.getElementById("kc-ten").oninput = (e) => _kcEdit.ten = e.target.value;
+  document.getElementById("kc-gc").oninput = (e) => _kcEdit.gc = e.target.value;
+  document.getElementById("kc-chia").onchange = (e) => { _kcEdit.chiaDeu = e.target.checked; capNhatKcSub(); };
+
+  document.querySelectorAll("#kc-loai .chip").forEach(b => {
+    b.onclick = () => {
+      _kcEdit.loai = b.dataset.ma;
+      document.querySelectorAll("#kc-loai .chip").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+    };
+  });
+  document.querySelectorAll("#kc-nguoi button").forEach(b => {
+    b.onclick = () => {
+      _kcEdit.nguoiTraId = b.dataset.id;
+      document.querySelectorAll("#kc-nguoi button").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      capNhatKcSub();
+    };
+  });
+}
+
+window.addKcAmount = (delta) => {
+  const next = parseMoney(_kcEdit.soTien) + delta;
+  _kcEdit.soTien = String(next);
+  const el = document.getElementById("kc-sotien");
+  if (el) el.value = fmtNum(next);
+};
+
+function capNhatKcSub() {
+  const el = document.getElementById("kc-chia-sub");
+  if (!el) return;
+  const p = getTenNguoi(_kcEdit.nguoiTraId);
+  el.textContent = _kcEdit.chiaDeu ? "Mỗi người chịu 50%" : `${p} chịu hết`;
+}
+
+window.luuKhoanChi = async () => {
+  const ngayInp = document.getElementById("kc-ngay-input");
+  if (ngayInp?.value) _kcEdit.ngay = localInputToTs(ngayInp.value);
+
+  const ten = _kcEdit.ten.trim();
+  const soTien = parseMoney(_kcEdit.soTien);
+  if (!ten) return toast("Nhập tên khoản chi");
+  if (soTien <= 0) return toast("Nhập số tiền hợp lệ");
+
+  const data = {
+    ten, soTien, loai: _kcEdit.loai,
+    nguoiTraId: _kcEdit.nguoiTraId,
+    chiaDeu: _kcEdit.chiaDeu,
+    ngay: _kcEdit.ngay || Date.now(),
+    gc: _kcEdit.gc.trim(),
+    daThanhToanRieng: _kcEdit.id ? !!_kcEdit.daThanhToanRieng : false
+  };
+
+  try {
+    if (_kcEdit.id) {
+      await updateDoc(doc(db, "houses", maNha, "khoanChis", _kcEdit.id), data);
+      toast("Đã cập nhật");
+    } else {
+      await setDoc(doc(db, "houses", maNha, "khoanChis", newId("c")), data);
+      toast("Đã thêm");
+    }
+    dongModal();
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+window.xoaKhoanChi = async (id) => {
+  if (!confirm("Xóa khoản chi này?")) return;
+  try {
+    await deleteDoc(doc(db, "houses", maNha, "khoanChis", id));
+    toast("Đã xóa");
+    dongModal();
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+// ====== CHI TIẾT KHOẢN CHI ======
+window.xemChiTiet = (id) => {
+  const k = khoanChis.find(x => x.id === id);
+  if (!k) return;
+  const lc = timLoai(k.loai);
+  const nguoi = getTenNguoi(k.nguoiTraId);
+  const nguoiKia = getTenNguoi(k.nguoiTraId === "p1" ? "p2" : "p1");
+  const daTT = !!k.daThanhToanRieng;
+
+  let html = `
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+      <div class="item-icon" style="background:${lc.mau}22;width:46px;height:46px;font-size:22px">${lc.icon}</div>
+      <div>
+        <div style="font-size:17px;font-weight:800">${escapeHtml(k.ten)}</div>
+        <div style="color:var(--primary);font-weight:800;font-size:16px">${fmtVnd(k.soTien)}</div>
+      </div>
+    </div>
+    <div class="card-row"><span class="lbl">Loại</span><span class="val">${lc.ten}</span></div>
+    <div class="card-row"><span class="lbl">Người trả</span><span class="val">${escapeHtml(nguoi)}</span></div>
+    <div class="card-row"><span class="lbl">Chia</span><span class="val">${k.chiaDeu ? "Đều 50/50" : "Chịu riêng"}</span></div>
+    <div class="card-row"><span class="lbl">Ngày</span><span class="val">${fmtGio(k.ngay)}</span></div>
+    ${k.gc ? `<div class="card-row" style="flex-direction:column;align-items:flex-start"><span class="lbl">Ghi chú</span><span class="val" style="text-align:left">${escapeHtml(k.gc)}</span></div>` : ""}
+  `;
+
+  if (k.chiaDeu) {
+    if (daTT) {
+      html += `<div class="status-box hoa" style="margin-top:12px">
+        <div style="font-weight:800;color:var(--green)">✅ Đã thanh toán</div>
+        <div class="muted">Khoản này đã tất toán, không còn trong bù trừ</div>
+      </div>
+      <button class="btn btn-secondary" onclick="boDanhDau('${k.id}')">↩️ Bỏ đánh dấu</button>`;
+    } else {
+      const tienLe = Math.round((k.soTien || 0) / 2);
+      html += `<div class="card" style="background:var(--surface-var);border:none;margin-top:12px">
+        <div class="muted">Chia đều cho khoản này</div>
+        <div class="card-row"><span>${escapeHtml(nguoi)} đã trả</span><span class="val">${fmtVnd(k.soTien)}</span></div>
+        <div class="card-row"><span>${escapeHtml(nguoiKia)} cần trả</span><span class="val" style="color:var(--primary)">${fmtVnd(tienLe)}</span></div>
+      </div>
+      <button class="btn btn-primary" onclick="danhDauDaTT('${k.id}')">✅ Đánh dấu đã thanh toán</button>`;
+    }
+  } else {
+    html += `<div class="status-box" style="background:var(--surface-var);margin-top:12px">
+      <div class="muted">Khoản này chịu riêng — không ảnh hưởng bù trừ chung</div>
+    </div>`;
+  }
+
+  html += `<button class="btn btn-soft" onclick="suaKhoanChi('${k.id}')">✏️ Sửa khoản chi</button>`;
+  moModal("Chi tiết khoản chi", html);
+};
+
+window.suaKhoanChi = (id) => {
+  const k = khoanChis.find(x => x.id === id);
+  if (!k) return;
+  _kcEdit = {
+    ten: k.ten || "",
+    soTien: String(k.soTien || ""),
+    loai: k.loai || "AN",
+    nguoiTraId: k.nguoiTraId || "p1",
+    chiaDeu: !!k.chiaDeu,
+    gc: k.gc || "",
+    ngay: k.ngay || Date.now(),
+    daThanhToanRieng: !!k.daThanhToanRieng,
+    id: k.id
+  };
+  veModalKhoanChi("Sửa khoản chi");
+};
+
+window.danhDauDaTT = async (id) => {
+  await updateDoc(doc(db, "houses", maNha, "khoanChis", id), { daThanhToanRieng: true });
+  toast("✅ Đã đánh dấu");
+  dongModal();
+};
+
+window.boDanhDau = async (id) => {
+  await updateDoc(doc(db, "houses", maNha, "khoanChis", id), { daThanhToanRieng: false });
+  toast("Đã bỏ đánh dấu");
+  dongModal();
+};
+
+// ==================== EXPORT CSV ====================
+window.xuatCsv = () => {
+  if (!maNha) return toast("Chưa vào nhà nào");
+  const csvEsc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [
+    ["Ngày", "Loại", "Tên khoản chi", "Số tiền (VNĐ)", "Người trả", "Chia đều", "Đã TT", "Ghi chú"]
+  ];
+  [...khoanChis].sort((a, b) => b.ngay - a.ngay).forEach(k => {
+    rows.push([
+      fmtGio(k.ngay),
+      timLoai(k.loai).ten,
+      k.ten || "",
+      k.soTien || 0,
+      getTenNguoi(k.nguoiTraId),
+      k.chiaDeu ? "Có" : "Riêng",
+      k.daThanhToanRieng ? "Rồi" : "Chưa",
+      k.gc || ""
+    ]);
+  });
+  const csv = "\uFEFF" + rows.map(r => r.map(csvEsc).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const d = new Date();
+  a.href = url;
+  a.download = `ngansach_${maNha}_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast("✅ Đã xuất file CSV (mở bằng Excel)");
+};
+
+// ==================== BACKUP / RESTORE (TƯƠNG THÍCH ANDROID) ====================
+let _folderHandle = null;
+
+function openIdbFs() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("budget_fs", 1);
+    req.onupgradeneeded = () => {
+      const dbIdb = req.result;
+      if (!dbIdb.objectStoreNames.contains("handles")) dbIdb.createObjectStore("handles");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getSavedFolderHandle() {
+  try {
+    const dbIdb = await openIdbFs();
+    return await new Promise((resolve) => {
+      const tx = dbIdb.transaction("handles", "readonly");
+      const getReq = tx.objectStore("handles").get("backup_folder");
+      getReq.onsuccess = () => resolve(getReq.result || null);
+      getReq.onerror = () => resolve(null);
+    });
+  } catch { return null; }
+}
+
+async function saveFolderHandle(handle) {
+  try {
+    const dbIdb = await openIdbFs();
+    await new Promise((resolve) => {
+      const tx = dbIdb.transaction("handles", "readwrite");
+      tx.objectStore("handles").put(handle, "backup_folder");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch (e) { console.warn(e); }
+}
+
+async function getFolderHandle() {
+  if (_folderHandle) return _folderHandle;
+  if (!window.showDirectoryPicker) return null;
+  const saved = await getSavedFolderHandle();
+  if (!saved) return null;
+  try {
+    const perm = await saved.queryPermission({ mode: "readwrite" });
+    if (perm === "granted") { _folderHandle = saved; return _folderHandle; }
+  } catch (e) { console.warn(e); }
+  return null;
+}
+
+async function chonFolderBackup() {
+  if (!window.showDirectoryPicker) {
+    toast("⚠️ Trình duyệt không hỗ trợ chọn folder. File sẽ tải về Downloads.");
+    return null;
+  }
+  try {
+    const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+    await saveFolderHandle(handle);
+    _folderHandle = handle;
+    toast("✅ Đã chọn folder: " + handle.name);
+    return handle;
+  } catch (e) {
+    if (e.name !== "AbortError") toast("❌ " + e.message);
+    return null;
+  }
+}
+window.chonFolderBackup = chonFolderBackup;
+
+window.xuatBackup = async () => {
+  if (!maNha) return toast("Chưa vào nhà nào");
+  try {
+    toast("⏳ Đang chuẩn bị backup...");
+    const [kcSnap, ttSnap, knSnap, houseSnap] = await Promise.all([
+      getDocs(collection(db, "houses", maNha, "khoanChis")),
+      getDocs(collection(db, "houses", maNha, "thanhToans")),
+      getDocs(collection(db, "houses", maNha, "khoanNos")),
+      getDoc(doc(db, "houses", maNha))
+    ]);
+
+    const houseData = houseSnap.exists() ? houseSnap.data() : {};
+    const nguois = houseData.nguois || [];
+    const now = Date.now();
+    const personIdToNum = (pid) => (pid === "p2" || pid === 2 || pid === "2") ? 2 : 1;
+
+    const data = {
+      nguois: nguois.map((n, i) => ({ id: i + 1, ten: n.ten || (i === 0 ? "Người 1" : "Người 2") })),
+      kcs: kcSnap.docs.map((d, i) => {
+        const x = d.data();
+        return {
+          id: now + i, ten: x.ten || "", soTien: x.soTien || 0, loai: x.loai || "KHAC",
+          nguoiTraId: personIdToNum(x.nguoiTraId), chiaDeu: !!x.chiaDeu,
+          ngay: x.ngay || now, gc: x.gc || "", daTTRieng: !!x.daThanhToanRieng
+        };
+      }),
+      tts: ttSnap.docs.map((d, i) => {
+        const x = d.data();
+        return {
+          id: now + 1000000 + i,
+          nguoiGuiId: personIdToNum(x.nguoiGuiId),
+          nguoiNhanId: personIdToNum(x.nguoiNhanId),
+          soTien: x.soTien || 0, ngay: x.ngay || now, gc: x.gc || ""
+        };
+      }),
+      kns: knSnap.docs.map((d, i) => {
+        const x = d.data();
+        return {
+          id: now + 2000000 + i, loai: x.loai || "THU", tenNguoiNo: x.tenNguoiNo || "",
+          soTien: x.soTien || 0, ngay: x.ngay || now, gc: x.gc || "",
+          daTraBaoNhieu: x.daTraBaoNhieu || 0,
+          hanTra: x.hanTra || null,
+          nguoiGhiId: x.nguoiGhiId || "chung",
+          lichSuTra: Array.isArray(x.lichSuTra) ? x.lichSuTra : []
+        };
+      })
+    };
+
+    const json = JSON.stringify(data, null, 2);
+    const d = new Date();
+    const ten = `ngansach_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}_${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}${String(d.getSeconds()).padStart(2, "0")}.json`;
+
+    const handle = await getFolderHandle();
+    if (handle) {
+      try {
+        let perm = await handle.queryPermission({ mode: "readwrite" });
+        if (perm !== "granted") perm = await handle.requestPermission({ mode: "readwrite" });
+        if (perm === "granted") {
+          const fh = await handle.getFileHandle(ten, { create: true });
+          const w = await fh.createWritable();
+          await w.write(json);
+          await w.close();
+          toast(`✅ Đã lưu vào "${handle.name}": ${ten}`);
+          return;
+        }
+      } catch (e) { console.warn("Lỗi lưu folder:", e); }
+    }
+
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = ten;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast(`✅ Đã tải backup: ${ten}`);
+  } catch (e) {
+    console.error(e);
+    toast("❌ Lỗi: " + e.message);
+  }
+};
+
+window.nhapBackup = () => {
+  if (!maNha) return toast("Chưa vào nhà nào");
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  input.onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!confirm("⚠️ Phục hồi sẽ THAY THẾ toàn bộ dữ liệu hiện tại. Tiếp tục?")) return;
+
+    try {
+      const data = JSON.parse(await file.text());
+      let nguoisRaw, kcsRaw, ttsRaw, knsRaw;
+      if (data.kcs && data.nguois) {
+        nguoisRaw = data.nguois; kcsRaw = data.kcs; ttsRaw = data.tts || []; knsRaw = data.kns || [];
+      } else if (data.khoanChis) {
+        nguoisRaw = data.house?.nguois || []; kcsRaw = data.khoanChis; ttsRaw = data.thanhToans || []; knsRaw = data.khoanNos || [];
+      } else {
+        return toast("❌ File không hợp lệ");
+      }
+
+      toast("⏳ Đang phục hồi...");
+      const numToPId = (n) => (n === "p2" || parseInt(n, 10) === 2) ? "p2" : "p1";
+
+      const [kcCu, ttCu, knCu] = await Promise.all([
+        getDocs(collection(db, "houses", maNha, "khoanChis")),
+        getDocs(collection(db, "houses", maNha, "thanhToans")),
+        getDocs(collection(db, "houses", maNha, "khoanNos"))
+      ]);
+
+      // Write new docs in batches FIRST, then delete old docs so a mid-failure never wipes everything
+      const writeOps = [];
+      kcsRaw.forEach((kc, i) => {
+        writeOps.push({
+          type: "set",
+          ref: doc(db, "houses", maNha, "khoanChis", newId("c" + i)),
+          data: {
+            ten: kc.ten || "", soTien: kc.soTien || 0, loai: kc.loai || "KHAC",
+            nguoiTraId: numToPId(kc.nguoiTraId), chiaDeu: !!kc.chiaDeu,
+            ngay: kc.ngay || Date.now(), gc: kc.gc || "",
+            daThanhToanRieng: !!(kc.daTTRieng || kc.daThanhToanRieng)
+          }
+        });
+      });
+      ttsRaw.forEach((tt, i) => {
+        writeOps.push({
+          type: "set",
+          ref: doc(db, "houses", maNha, "thanhToans", newId("t" + i)),
+          data: {
+            nguoiGuiId: numToPId(tt.nguoiGuiId), nguoiNhanId: numToPId(tt.nguoiNhanId),
+            soTien: tt.soTien || 0, ngay: tt.ngay || Date.now(), gc: tt.gc || ""
+          }
+        });
+      });
+      knsRaw.forEach((kn, i) => {
+        writeOps.push({
+          type: "set",
+          ref: doc(db, "houses", maNha, "khoanNos", newId("n" + i)),
+          data: {
+            loai: kn.loai || "THU", tenNguoiNo: kn.tenNguoiNo || "",
+            soTien: kn.soTien || 0, ngay: kn.ngay || Date.now(), gc: kn.gc || "",
+            daTraBaoNhieu: kn.daTraBaoNhieu || 0,
+            hanTra: kn.hanTra || null,
+            nguoiGhiId: kn.nguoiGhiId || "chung",
+            lichSuTra: Array.isArray(kn.lichSuTra) ? kn.lichSuTra : []
+          }
+        });
+      });
+      await commitBatchOps(writeOps);
+
+      const deleteOps = [
+        ...kcCu.docs.map(d => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanChis", d.id) })),
+        ...ttCu.docs.map(d => ({ type: "delete", ref: doc(db, "houses", maNha, "thanhToans", d.id) })),
+        ...knCu.docs.map(d => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanNos", d.id) }))
+      ];
+      await commitBatchOps(deleteOps);
+
+      if (nguoisRaw.length >= 2) {
+        await updateDoc(doc(db, "houses", maNha), {
+          nguois: [
+            { id: "p1", ten: nguoisRaw[0].ten || "Người 1" },
+            { id: "p2", ten: nguoisRaw[1].ten || "Người 2" }
+          ]
+        });
+      }
+
+      toast(`✅ Đã phục hồi: ${kcsRaw.length} khoản chi, ${knsRaw.length} khoản nợ`);
+    } catch (e) {
+      console.error(e);
+      toast("❌ Lỗi: " + e.message);
+    }
+  };
+  input.click();
+};
+
+// ==================== SERVICE WORKER ====================
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
+// ==================== KHỞI ĐỘNG ====================
+(function init() {
+  updateThemeUI();
+  updateOnlineStatus();
+  if (maNha) {
+    khoiDongApp();
+  } else {
+    document.getElementById("scr-setup").classList.add("active");
+  }
+})();
