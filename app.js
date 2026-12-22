@@ -197,24 +197,69 @@ function bindMoneyInput(el, onValue) {
   });
 }
 
-// ==================== THEME ====================
-function updateThemeUI() {
-  const dark = document.documentElement.getAttribute("data-theme") === "dark";
-  const btn = document.getElementById("theme-toggle-btn");
-  if (btn) btn.textContent = dark ? "☀️" : "🌙";
-  const meta = document.getElementById("meta-theme-color");
-  if (meta) meta.setAttribute("content", dark ? "#0F1016" : "#5E48D6");
+// ==================== THEME (8 GIAO DIỆN) ====================
+const DS_THEME = [
+  { id: "pixel",        ten: "Pixel RPG",    icon: "👾", desc: "Cổ điển, vuông vức",   bg: "#F3EFE2", card: "#FFFDF7", accent: "#5E48D6", meta: "#5E48D6" },
+  { id: "glass",        ten: "Liquid Glass", icon: "💧", desc: "Kính mờ trong suốt",   bg: "linear-gradient(135deg,#FFD6EC,#BFE7FF,#D7CCFF)", card: "rgba(255,255,255,0.7)", accent: "#4F6BFF", meta: "#4F6BFF" },
+  { id: "sakura",       ten: "Anh Đào",      icon: "🌸", desc: "Hồng phấn dịu dàng",   bg: "#FFF0F5", card: "#FFFFFF", accent: "#D95B87", meta: "#D95B87" },
+  { id: "moon",         ten: "Đêm Trăng",    icon: "🌙", desc: "Xanh đêm ánh bạc",     bg: "linear-gradient(135deg,#1A264A,#0D1326)", card: "#22305A", accent: "#7FA8FF", meta: "#0D1326" },
+  { id: "calm",         ten: "Êm Dịu",       icon: "🌿", desc: "Xanh lá sage ấm áp",   bg: "#F5F2EB", card: "#FFFDF9", accent: "#4E7A61", meta: "#4E7A61" },
+  { id: "mint",         ten: "Bạc Hà",       icon: "🧊", desc: "Tươi mát, gọn gàng",   bg: "#E6F7F5", card: "#FFFFFF", accent: "#0D9488", meta: "#0D9488" },
+  { id: "sunset",       ten: "Hoàng Hôn",    icon: "🌅", desc: "Cam đào ấm cúng",      bg: "linear-gradient(135deg,#FFE2CE,#FFF4EC)", card: "#FFFFFF", accent: "#D9652B", meta: "#D9652B" },
+  { id: "minimal-dark", ten: "Tối Giản Đen", icon: "🖤", desc: "Dark mode hiện đại",   bg: "#0E0F13", card: "#1E212B", accent: "#9B87F5", meta: "#0E0F13" }
+];
+
+function getCurrentTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") || "pixel";
+  return DS_THEME.some(t => t.id === cur) ? cur : "pixel";
 }
 
-window.toggleTheme = () => {
-  const dark = document.documentElement.getAttribute("data-theme") === "dark";
-  const next = dark ? "light" : "dark";
-  if (next === "dark") document.documentElement.setAttribute("data-theme", "dark");
-  else document.documentElement.removeAttribute("data-theme");
-  localStorage.setItem("theme", next);
+function updateThemeUI() {
+  const id = getCurrentTheme();
+  const info = DS_THEME.find(t => t.id === id) || DS_THEME[0];
+  const meta = document.getElementById("meta-theme-color");
+  if (meta) meta.setAttribute("content", info.meta);
+  const btn = document.getElementById("theme-toggle-btn");
+  if (btn) btn.title = `Giao diện: ${info.ten} (bấm để đổi)`;
+}
+
+function renderThemeGridHtml() {
+  const cur = getCurrentTheme();
+  return `<div class="theme-grid">
+    ${DS_THEME.map(t => `<button type="button" class="theme-card ${cur === t.id ? "active" : ""}" onclick="chonGiaoDien('${t.id}')">
+      <div class="theme-preview" style="background:${t.bg}">
+        <div class="tp-card" style="background:${t.card};border:1px solid rgba(0,0,0,0.12)"></div>
+        <div class="tp-dot" style="background:${t.accent}"></div>
+      </div>
+      <div class="theme-name">
+        <span>${t.icon} ${t.ten}</span>
+        ${cur === t.id ? `<span style="color:var(--primary)">✓</span>` : ""}
+      </div>
+      <div class="theme-desc">${t.desc}</div>
+    </button>`).join("")}
+  </div>`;
+}
+
+window.chonGiaoDien = (id) => {
+  if (!DS_THEME.some(t => t.id === id)) return;
+  document.documentElement.setAttribute("data-theme", id);
+  localStorage.setItem("themeStyle", id);
   updateThemeUI();
-  const sw = document.getElementById("cd-dark-switch");
-  if (sw) sw.checked = next === "dark";
+  const info = DS_THEME.find(t => t.id === id);
+  toast(`${info.icon} Đã đổi sang: ${info.ten}`);
+  if (document.getElementById("modal").classList.contains("active") && document.getElementById("modal-title").textContent.includes("giao diện")) {
+    moModal("Chọn giao diện", renderThemeGridHtml());
+  } else if (tab === "caidat") {
+    render();
+  }
+};
+
+window.moChonGiaoDien = () => {
+  moModal("Chọn giao diện", renderThemeGridHtml());
+};
+
+window.toggleTheme = () => {
+  moChonGiaoDien();
 };
 
 // ==================== OFFLINE STATUS ====================
@@ -1521,7 +1566,6 @@ window.xoaNo = async (id) => {
 // ==================== TAB: CÀI ĐẶT ====================
 function renderCaiDat() {
   const p1 = getTenNguoi("p1"), p2 = getTenNguoi("p2");
-  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   return `
   <div class="card">
     <div class="card-title">🏠 Mã nhà</div>
@@ -1531,17 +1575,8 @@ function renderCaiDat() {
   </div>
 
   <div class="card">
-    <div class="card-title">🎨 Giao diện</div>
-    <div class="switch-row" style="margin-top:0">
-      <div class="info">
-        <div class="lbl">Chế độ tối (Dark Mode)</div>
-        <div class="sub">Dịu mắt khi dùng ban đêm</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="cd-dark-switch" ${isDark ? "checked" : ""} onchange="toggleTheme()">
-        <span class="slider"></span>
-      </label>
-    </div>
+    <div class="card-title">🎨 Chọn giao diện (8 phong cách)</div>
+    ${renderThemeGridHtml()}
   </div>
 
   <div class="card">

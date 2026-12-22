@@ -11,16 +11,21 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>
   try {
-    const saved = localStorage.getItem("theme");
-    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    if (saved === "dark" || (!saved && prefersDark)) {
-      document.documentElement.setAttribute("data-theme", "dark");
+    const valid = ["pixel","glass","sakura","moon","calm","mint","sunset","minimal-dark"];
+    let t = localStorage.getItem("themeStyle");
+    if (!t) {
+      const legacy = localStorage.getItem("theme");
+      t = legacy === "dark" ? "moon" : "pixel";
     }
-  } catch (e) {}
+    if (!valid.includes(t)) t = "pixel";
+    document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {
+    document.documentElement.setAttribute("data-theme", "pixel");
+  }
 </script>
 </head>
 <body>
@@ -66,7 +71,7 @@
       <p id="header-sub" class="header-sub">Tháng --</p>
     </div>
     <div class="header-actions">
-      <button class="icon-btn" id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Đổi giao diện sáng/tối" title="Đổi giao diện sáng/tối">🌙</button>
+      <button class="icon-btn" id="theme-toggle-btn" onclick="moChonGiaoDien()" aria-label="Đổi giao diện" title="Đổi giao diện">🎨</button>
       <button id="ma-nha-badge" onclick="copyMaNha()" title="Bấm để copy mã nhà" aria-label="Copy mã nhà"></button>
     </div>
   </header>

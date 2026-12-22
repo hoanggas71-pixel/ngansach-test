@@ -1386,3 +1386,614 @@ textarea { resize: vertical; min-height: 62px; }
     bottom: 30px;
   }
 }
+
+/* ============================================================
+   MULTI-THEME PICKER & 8 VISUAL THEMES
+   (Pixel = default base above; below = 7 modern/artistic themes)
+   ============================================================ */
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+.theme-card {
+  position: relative;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 10px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.theme-card:active { transform: scale(0.97); }
+.theme-card.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.theme-preview {
+  height: 44px;
+  width: 100%;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid rgba(0,0,0,0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+}
+.theme-preview .tp-card {
+  width: 56%;
+  height: 24px;
+  border-radius: 5px;
+}
+.theme-preview .tp-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.theme-name {
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.theme-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.25;
+}
+
+/* Shared smooth base for all NON-pixel themes */
+html[data-theme]:not([data-theme="pixel"]) * {
+  image-rendering: auto;
+}
+html[data-theme]:not([data-theme="pixel"]) body {
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-image: none;
+  background-attachment: fixed;
+}
+html[data-theme]:not([data-theme="pixel"]) button,
+html[data-theme]:not([data-theme="pixel"]) input,
+html[data-theme]:not([data-theme="pixel"]) textarea,
+html[data-theme]:not([data-theme="pixel"]) select {
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html[data-theme]:not([data-theme="pixel"]) .card,
+html[data-theme]:not([data-theme="pixel"]) .setup-panel,
+html[data-theme]:not([data-theme="pixel"]) .lich,
+html[data-theme]:not([data-theme="pixel"]) .debt-card {
+  border-width: 1px;
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+html[data-theme]:not([data-theme="pixel"]) .debt-card {
+  border-left-width: 5px;
+}
+html[data-theme]:not([data-theme="pixel"]) .card-title {
+  border-bottom: none;
+  padding-bottom: 0;
+  font-weight: 800;
+}
+html[data-theme]:not([data-theme="pixel"]) .card-divider {
+  border-top: 1px solid var(--border-soft);
+}
+html[data-theme]:not([data-theme="pixel"]) .section {
+  border-bottom: none;
+  padding-bottom: 0;
+  text-transform: none;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+html[data-theme]:not([data-theme="pixel"]) #app-header {
+  border-bottom: none;
+  border-radius: 0 0 24px 24px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+}
+@media (min-width: 900px) {
+  html[data-theme]:not([data-theme="pixel"]) #app-header {
+    border-radius: 0;
+    box-shadow: 0 1px 0 var(--border);
+  }
+  html[data-theme]:not([data-theme="pixel"]) #bottom-nav {
+    border-right: 1px solid var(--border);
+  }
+  html[data-theme]:not([data-theme="pixel"]) .nav-item {
+    border-radius: 12px;
+    border: none;
+  }
+}
+html[data-theme]:not([data-theme="pixel"]) #app-header h2 {
+  text-shadow: none;
+  font-weight: 800;
+}
+html[data-theme]:not([data-theme="pixel"]) .icon-btn {
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.2);
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .icon-btn:active {
+  transform: scale(0.92);
+}
+html[data-theme]:not([data-theme="pixel"]) #ma-nha-badge {
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.22);
+  color: #FFF;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) #ma-nha-badge:active {
+  transform: scale(0.95);
+}
+html[data-theme]:not([data-theme="pixel"]) .btn {
+  border-radius: 13px;
+  border-width: 1px;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-theme]:not([data-theme="pixel"]) .btn:active {
+  transform: scale(0.98);
+}
+html[data-theme]:not([data-theme="pixel"]) .btn-secondary {
+  border: 1.5px solid var(--primary);
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .btn-soft {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .btn-small {
+  border-radius: 9px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) input,
+html[data-theme]:not([data-theme="pixel"]) textarea,
+html[data-theme]:not([data-theme="pixel"]) select {
+  border-width: 1.5px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) input:focus,
+html[data-theme]:not([data-theme="pixel"]) textarea:focus {
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+html[data-theme]:not([data-theme="pixel"]) .item,
+html[data-theme]:not([data-theme="pixel"]) .backup-row,
+html[data-theme]:not([data-theme="pixel"]) .history-item,
+html[data-theme]:not([data-theme="pixel"]) .debt-sub-row {
+  border-width: 1px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+html[data-theme]:not([data-theme="pixel"]) .item:active {
+  transform: scale(0.99);
+}
+html[data-theme]:not([data-theme="pixel"]) .item-icon {
+  border: none;
+  border-radius: 12px;
+}
+html[data-theme]:not([data-theme="pixel"]) .status-box,
+html[data-theme]:not([data-theme="pixel"]) .debt-stat-box,
+html[data-theme]:not([data-theme="pixel"]) .rpg-stat,
+html[data-theme]:not([data-theme="pixel"]) .debt-net-bar,
+html[data-theme]:not([data-theme="pixel"]) .switch-row,
+html[data-theme]:not([data-theme="pixel"]) .filter-panel,
+html[data-theme]:not([data-theme="pixel"]) .backup-reminder {
+  border-width: 1px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+html[data-theme]:not([data-theme="pixel"]) .filter-panel {
+  border-style: solid;
+}
+html[data-theme]:not([data-theme="pixel"]) .segmented {
+  border-width: 1px;
+  border-radius: 13px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .segmented button {
+  border-radius: 10px;
+  border: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .chip,
+html[data-theme]:not([data-theme="pixel"]) .quick-pill,
+html[data-theme]:not([data-theme="pixel"]) .badge,
+html[data-theme]:not([data-theme="pixel"]) .compare-pill,
+html[data-theme]:not([data-theme="pixel"]) .dir-arrow,
+html[data-theme]:not([data-theme="pixel"]) .debt-who .arrow-badge {
+  border-radius: 999px;
+  border-width: 1px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .chip:active,
+html[data-theme]:not([data-theme="pixel"]) .quick-pill:active {
+  transform: scale(0.96);
+}
+html[data-theme]:not([data-theme="pixel"]) .progress-track {
+  height: 7px;
+  border: none;
+  border-radius: 999px;
+}
+html[data-theme]:not([data-theme="pixel"]) .progress-fill {
+  border-radius: 999px;
+  background-image: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .thang-nav {
+  border-width: 1px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+html[data-theme]:not([data-theme="pixel"]) .thang-nav button {
+  border: none;
+  border-radius: 10px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .thang-today-btn {
+  border-radius: 999px !important;
+  background: var(--primary-soft) !important;
+  color: var(--primary) !important;
+}
+html[data-theme]:not([data-theme="pixel"]) .lich-ngay {
+  border-radius: 10px;
+  border-width: 1px;
+}
+html[data-theme]:not([data-theme="pixel"]) .lich-ngay.chon {
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) #fab {
+  border: none;
+  border-radius: 50%;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+}
+html[data-theme]:not([data-theme="pixel"]) .debt-fab-bar button {
+  border: none;
+  border-radius: 14px;
+  text-transform: none;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+}
+html[data-theme]:not([data-theme="pixel"]) #bottom-nav {
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 18px rgba(0,0,0,0.06);
+}
+html[data-theme]:not([data-theme="pixel"]) .nav-item {
+  border-right: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .nav-item.active {
+  background: transparent;
+  color: var(--primary);
+}
+html[data-theme]:not([data-theme="pixel"]) .modal-box {
+  border-width: 1px;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 30px rgba(0,0,0,0.2);
+  animation: slideUp 0.2s ease;
+}
+@media (min-width: 640px) {
+  html[data-theme]:not([data-theme="pixel"]) .modal-box {
+    border-radius: 22px;
+  }
+}
+html[data-theme]:not([data-theme="pixel"]) .modal-header {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+}
+html[data-theme]:not([data-theme="pixel"]) .modal-header h3 { text-transform: none; }
+html[data-theme]:not([data-theme="pixel"]) .modal-close {
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-var);
+  color: var(--text);
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .modal-handle { border-radius: 99px; background: var(--border-soft); }
+html[data-theme]:not([data-theme="pixel"]) .nguoi-tra button {
+  border-width: 1px;
+  border-radius: 13px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .avatar {
+  border: none;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.1);
+}
+html[data-theme]:not([data-theme="pixel"]) .switch .slider {
+  border: none;
+  border-radius: 99px;
+  background: #C4C7D4;
+}
+html[data-theme]:not([data-theme="pixel"]) .switch .slider::before {
+  border-radius: 50%;
+  background: #FFF;
+  width: 22px; height: 22px;
+  left: 3px; top: 3px;
+  transition: transform 0.2s ease;
+}
+html[data-theme]:not([data-theme="pixel"]) .switch input:checked + .slider {
+  background: var(--primary);
+}
+html[data-theme]:not([data-theme="pixel"]) .filter-toggle-btn {
+  border-width: 1.5px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .search-clear {
+  border: none;
+  border-radius: 50%;
+}
+html[data-theme]:not([data-theme="pixel"]) .history-del {
+  border: none;
+  border-radius: 8px;
+}
+html[data-theme]:not([data-theme="pixel"]) .toast {
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+  transition: 0.25s ease;
+}
+html[data-theme]:not([data-theme="pixel"]) .empty {
+  border-radius: 16px;
+  border-width: 1px;
+}
+html[data-theme]:not([data-theme="pixel"]) .theme-card {
+  border-radius: 14px;
+  border-width: 1.5px;
+  box-shadow: none;
+}
+html[data-theme]:not([data-theme="pixel"]) .legend-dot {
+  border: none;
+  border-radius: 50%;
+}
+
+/* 1. LIQUID GLASS */
+html[data-theme="glass"] {
+  --primary: #4F6BFF;
+  --primary-dark: #3852DB;
+  --secondary: #9B6BFF;
+  --primary-soft: rgba(79, 107, 255, 0.14);
+  --bg: #EBF1FF;
+  --surface: rgba(255, 255, 255, 0.56);
+  --surface-var: rgba(255, 255, 255, 0.42);
+  --border: rgba(255, 255, 255, 0.72);
+  --border-soft: rgba(255, 255, 255, 0.55);
+  --text: #162038;
+  --muted: #4D5B7C;
+  --green: #0E8A5B;
+  --green-bg: rgba(14, 138, 91, 0.14);
+  --orange: #D96518;
+  --orange-bg: rgba(217, 101, 24, 0.14);
+  --red: #D1344B;
+  --red-bg: rgba(209, 52, 75, 0.14);
+  --blue: #2264D1;
+  --blue-bg: rgba(34, 100, 209, 0.14);
+  --shadow: 0 8px 28px rgba(42, 68, 130, 0.12), inset 0 1px 0 rgba(255,255,255,0.85);
+  --shadow-sm: 0 4px 14px rgba(42, 68, 130, 0.08), inset 0 1px 0 rgba(255,255,255,0.75);
+}
+html[data-theme="glass"] body {
+  background:
+    radial-gradient(circle at 12% 18%, #FFD6EC 0%, transparent 42%),
+    radial-gradient(circle at 86% 14%, #BFE7FF 0%, transparent 45%),
+    radial-gradient(circle at 74% 84%, #D7CCFF 0%, transparent 46%),
+    radial-gradient(circle at 20% 82%, #C9F5E8 0%, transparent 42%),
+    #ECF1FF;
+  background-attachment: fixed;
+}
+html[data-theme="glass"] .card,
+html[data-theme="glass"] .item,
+html[data-theme="glass"] .debt-card,
+html[data-theme="glass"] .thang-nav,
+html[data-theme="glass"] .lich,
+html[data-theme="glass"] .rpg-stat,
+html[data-theme="glass"] #bottom-nav,
+html[data-theme="glass"] .modal-box,
+html[data-theme="glass"] .setup-panel,
+html[data-theme="glass"] .filter-panel {
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+}
+html[data-theme="glass"] #app-header {
+  background: linear-gradient(135deg, rgba(79,107,255,0.82), rgba(155,107,255,0.78));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+html[data-theme="glass"] .modal-box {
+  background: rgba(248, 250, 255, 0.86);
+}
+
+/* 2. ANH ĐÀO (SAKURA) */
+html[data-theme="sakura"] {
+  --primary: #D95B87;
+  --primary-dark: #BA426E;
+  --secondary: #F08FB1;
+  --primary-soft: #FFE6EF;
+  --bg: #FFF5F8;
+  --surface: #FFFFFF;
+  --surface-var: #FCECF2;
+  --border: #F2D5E0;
+  --border-soft: #F5DCE6;
+  --text: #3A222C;
+  --muted: #846070;
+  --green: #2F8F62;
+  --green-bg: #E6F6EE;
+  --orange: #D97236;
+  --orange-bg: #FFF0E6;
+  --red: #CC3350;
+  --red-bg: #FFE6EC;
+  --blue: #5B7FD9;
+  --blue-bg: #EBF1FF;
+  --shadow: 0 4px 16px rgba(217, 91, 135, 0.10);
+  --shadow-sm: 0 2px 8px rgba(217, 91, 135, 0.07);
+}
+html[data-theme="sakura"] body {
+  background:
+    radial-gradient(circle at 90% 6%, #FFD9E7 0%, transparent 40%),
+    radial-gradient(circle at 8% 88%, #FFE8DF 0%, transparent 38%),
+    #FFF5F8;
+}
+html[data-theme="sakura"] #app-header {
+  background: linear-gradient(135deg, #D95B87, #F093B5);
+}
+
+/* 3. ĐÊM TRĂNG (MOONLIGHT) */
+html[data-theme="moon"] {
+  --primary: #7FA8FF;
+  --primary-dark: #5C88E6;
+  --secondary: #A9C4FF;
+  --primary-soft: rgba(127, 168, 255, 0.16);
+  --bg: #0D1326;
+  --surface: #17213D;
+  --surface-var: #212E52;
+  --border: #2D3E6B;
+  --border-soft: #26355C;
+  --text: #EBF0FF;
+  --muted: #98A9D4;
+  --green: #5CE0A0;
+  --green-bg: rgba(92, 224, 160, 0.14);
+  --orange: #FFAE5C;
+  --orange-bg: rgba(255, 174, 92, 0.15);
+  --red: #FF7888;
+  --red-bg: rgba(255, 120, 136, 0.15);
+  --blue: #80C4FF;
+  --blue-bg: rgba(128, 196, 255, 0.15);
+  --shadow: 0 6px 20px rgba(4, 8, 22, 0.45);
+  --shadow-sm: 0 3px 10px rgba(4, 8, 22, 0.35);
+}
+html[data-theme="moon"] body {
+  background:
+    radial-gradient(circle at 85% 8%, rgba(164, 194, 255, 0.16) 0%, transparent 32%),
+    radial-gradient(circle at 12% 75%, rgba(92, 118, 210, 0.14) 0%, transparent 40%),
+    linear-gradient(180deg, #0E152B 0%, #090D1A 100%);
+}
+html[data-theme="moon"] #app-header {
+  background: linear-gradient(135deg, #1E2E5C, #344D8E);
+}
+
+/* 4. ÊM DỊU (COZY SAGE) */
+html[data-theme="calm"] {
+  --primary: #4E7A61;
+  --primary-dark: #3B5F4B;
+  --secondary: #759F87;
+  --primary-soft: #E5EFE8;
+  --bg: #F5F2EB;
+  --surface: #FFFDF9;
+  --surface-var: #ECE8DF;
+  --border: #DDD7CB;
+  --border-soft: #E3DED3;
+  --text: #2B2E29;
+  --muted: #6C7066;
+  --green: #3E7D55;
+  --green-bg: #E6F2E9;
+  --orange: #C66B36;
+  --orange-bg: #F9ECE3;
+  --red: #B84343;
+  --red-bg: #F8E8E8;
+  --blue: #467294;
+  --blue-bg: #E6EFF5;
+  --shadow: 0 3px 12px rgba(43, 46, 41, 0.06);
+  --shadow-sm: 0 1px 5px rgba(43, 46, 41, 0.05);
+}
+html[data-theme="calm"] #app-header {
+  background: linear-gradient(135deg, #4E7A61, #6E9880);
+}
+
+/* 5. BẠC HÀ (MINT FRESH) */
+html[data-theme="mint"] {
+  --primary: #0D9488;
+  --primary-dark: #0A766D;
+  --secondary: #2DD4BF;
+  --primary-soft: #E0F7F4;
+  --bg: #F2FAF9;
+  --surface: #FFFFFF;
+  --surface-var: #E6F4F2;
+  --border: #CEE8E4;
+  --border-soft: #DAEEEB;
+  --text: #13302E;
+  --muted: #4E7572;
+  --green: #15803D;
+  --green-bg: #DCFCE7;
+  --orange: #D97706;
+  --orange-bg: #FEF3C7;
+  --red: #DC2626;
+  --red-bg: #FEE2E2;
+  --blue: #0284C7;
+  --blue-bg: #E0F2FE;
+  --shadow: 0 4px 14px rgba(13, 148, 136, 0.09);
+  --shadow-sm: 0 2px 7px rgba(13, 148, 136, 0.06);
+}
+html[data-theme="mint"] #app-header {
+  background: linear-gradient(135deg, #0D9488, #14B8A6);
+}
+
+/* 6. HOÀNG HÔN (SUNSET) */
+html[data-theme="sunset"] {
+  --primary: #D9652B;
+  --primary-dark: #B54F1C;
+  --secondary: #F29452;
+  --primary-soft: #FFEDE2;
+  --bg: #FFF6F0;
+  --surface: #FFFFFF;
+  --surface-var: #FBECE2;
+  --border: #F2D7C6;
+  --border-soft: #F5DEC9;
+  --text: #382218;
+  --muted: #866252;
+  --green: #2B8A56;
+  --green-bg: #E6F6EC;
+  --orange: #C95B16;
+  --orange-bg: #FFEAD9;
+  --red: #C8323F;
+  --red-bg: #FFE5E7;
+  --blue: #3C72B8;
+  --blue-bg: #E8F1FC;
+  --shadow: 0 4px 16px rgba(217, 101, 43, 0.11);
+  --shadow-sm: 0 2px 8px rgba(217, 101, 43, 0.07);
+}
+html[data-theme="sunset"] body {
+  background:
+    radial-gradient(circle at 86% 6%, #FFDCC4 0%, transparent 40%),
+    radial-gradient(circle at 10% 90%, #FFE6F0 0%, transparent 38%),
+    #FFF6F0;
+}
+html[data-theme="sunset"] #app-header {
+  background: linear-gradient(135deg, #D9533F, #F09348);
+}
+
+/* 7. TỐI GIẢN ĐEN (MINIMAL DARK) */
+html[data-theme="minimal-dark"] {
+  --primary: #9B87F5;
+  --primary-dark: #7E69E8;
+  --secondary: #B9ABFA;
+  --primary-soft: rgba(155, 135, 245, 0.16);
+  --bg: #0E0F13;
+  --surface: #171920;
+  --surface-var: #22252F;
+  --border: #2C303D;
+  --border-soft: #242732;
+  --text: #F2F3F7;
+  --muted: #989EB0;
+  --green: #4ADE80;
+  --green-bg: rgba(74, 222, 128, 0.14);
+  --orange: #FB923C;
+  --orange-bg: rgba(251, 146, 60, 0.15);
+  --red: #F87171;
+  --red-bg: rgba(248, 113, 113, 0.15);
+  --blue: #60A5FA;
+  --blue-bg: rgba(96, 165, 250, 0.15);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+html[data-theme="minimal-dark"] #app-header {
+  background: #171920;
+  border-bottom: 1px solid var(--border);
+}
