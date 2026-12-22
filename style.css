@@ -7,7 +7,8 @@
 }
 
 :root {
-  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-pixel: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-pixel-display: "Chakra Petch", "Be Vietnam Pro", sans-serif;
   --primary: #5E48D6;
   --primary-dark: #3F2CA6;
   --secondary: #826CE8;
@@ -86,8 +87,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   outline-offset: 2px;
 }
 
-.screen { display: none; min-height: 100vh; }
+.screen { display: none; min-height: 100vh; position: relative; z-index: 1; }
 .screen.active { display: flex; flex-direction: column; }
+
+#bg-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 0;
+}
 .hidden { display: none !important; }
 .muted { color: var(--muted); font-size: 13px; }
 .small-note { font-size: 12px; color: var(--muted); }
@@ -1756,37 +1766,53 @@ html[data-theme]:not([data-theme="pixel"]) .legend-dot {
   border-radius: 50%;
 }
 
-/* 1. LIQUID GLASS */
+/* Retro-tech arcade display font strictly on short headings/buttons/badges for readability */
+.setup-box h1,
+#app-header h2,
+.card-title,
+.section,
+.btn,
+.thang-ten,
+.modal-header h3,
+#ma-nha-badge,
+.dir-arrow,
+.arrow-badge,
+.nav-item small,
+.debt-fab-bar button {
+  font-family: var(--font-pixel-display);
+}
+
+/* 1. LIQUID GLASS — frosted translucent glass, specular edges, ultra-rounded */
 html[data-theme="glass"] {
-  --primary: #4F6BFF;
-  --primary-dark: #3852DB;
-  --secondary: #9B6BFF;
-  --primary-soft: rgba(79, 107, 255, 0.14);
-  --bg: #EBF1FF;
-  --surface: rgba(255, 255, 255, 0.56);
-  --surface-var: rgba(255, 255, 255, 0.42);
-  --border: rgba(255, 255, 255, 0.72);
+  --primary: #3B5CFF;
+  --primary-dark: #2845D6;
+  --secondary: #9A5BFF;
+  --primary-soft: rgba(59, 92, 255, 0.14);
+  --bg: #EBF2FF;
+  --surface: rgba(255, 255, 255, 0.48);
+  --surface-var: rgba(255, 255, 255, 0.34);
+  --border: rgba(255, 255, 255, 0.82);
   --border-soft: rgba(255, 255, 255, 0.55);
-  --text: #162038;
-  --muted: #4D5B7C;
-  --green: #0E8A5B;
-  --green-bg: rgba(14, 138, 91, 0.14);
+  --text: #101A33;
+  --muted: #45557A;
+  --green: #0B875B;
+  --green-bg: rgba(11, 135, 91, 0.15);
   --orange: #D96518;
-  --orange-bg: rgba(217, 101, 24, 0.14);
-  --red: #D1344B;
-  --red-bg: rgba(209, 52, 75, 0.14);
-  --blue: #2264D1;
-  --blue-bg: rgba(34, 100, 209, 0.14);
-  --shadow: 0 8px 28px rgba(42, 68, 130, 0.12), inset 0 1px 0 rgba(255,255,255,0.85);
-  --shadow-sm: 0 4px 14px rgba(42, 68, 130, 0.08), inset 0 1px 0 rgba(255,255,255,0.75);
+  --orange-bg: rgba(217, 101, 24, 0.15);
+  --red: #CF2E4A;
+  --red-bg: rgba(207, 46, 74, 0.15);
+  --blue: #1B64D8;
+  --blue-bg: rgba(27, 100, 216, 0.15);
+  --shadow: 0 10px 32px rgba(42, 68, 140, 0.14), inset 0 1.5px 0 rgba(255,255,255,0.95), inset 0 -1px 0 rgba(255,255,255,0.35);
+  --shadow-sm: 0 5px 16px rgba(42, 68, 140, 0.10), inset 0 1px 0 rgba(255,255,255,0.85);
 }
 html[data-theme="glass"] body {
   background:
-    radial-gradient(circle at 12% 18%, #FFD6EC 0%, transparent 42%),
-    radial-gradient(circle at 86% 14%, #BFE7FF 0%, transparent 45%),
-    radial-gradient(circle at 74% 84%, #D7CCFF 0%, transparent 46%),
-    radial-gradient(circle at 20% 82%, #C9F5E8 0%, transparent 42%),
-    #ECF1FF;
+    radial-gradient(circle at 10% 15%, #FFD1EC 0%, transparent 44%),
+    radial-gradient(circle at 88% 12%, #B5E6FF 0%, transparent 46%),
+    radial-gradient(circle at 75% 86%, #D3C4FF 0%, transparent 48%),
+    radial-gradient(circle at 18% 85%, #C0F5E6 0%, transparent 44%),
+    #EAF1FF;
   background-attachment: fixed;
 }
 html[data-theme="glass"] .card,
@@ -1798,129 +1824,207 @@ html[data-theme="glass"] .rpg-stat,
 html[data-theme="glass"] #bottom-nav,
 html[data-theme="glass"] .modal-box,
 html[data-theme="glass"] .setup-panel,
-html[data-theme="glass"] .filter-panel {
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
+html[data-theme="glass"] .filter-panel,
+html[data-theme="glass"] .segmented,
+html[data-theme="glass"] .chip {
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+}
+html[data-theme="glass"] .card,
+html[data-theme="glass"] .debt-card,
+html[data-theme="glass"] .setup-panel,
+html[data-theme="glass"] .lich {
+  border-radius: 24px;
 }
 html[data-theme="glass"] #app-header {
-  background: linear-gradient(135deg, rgba(79,107,255,0.82), rgba(155,107,255,0.78));
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: linear-gradient(135deg, rgba(66, 98, 255, 0.72), rgba(154, 91, 255, 0.64));
+  border-bottom: 1.5px solid rgba(255,255,255,0.65);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 html[data-theme="glass"] .modal-box {
-  background: rgba(248, 250, 255, 0.86);
+  background: rgba(247, 250, 255, 0.84);
+}
+html[data-theme="glass"] #bottom-nav {
+  background: rgba(255, 255, 255, 0.56);
 }
 
-/* 2. ANH ĐÀO (SAKURA) */
+/* 2. ANH ĐÀO (SAKURA) — editorial serif headings, soft washi paper & petals */
 html[data-theme="sakura"] {
-  --primary: #D95B87;
-  --primary-dark: #BA426E;
-  --secondary: #F08FB1;
-  --primary-soft: #FFE6EF;
-  --bg: #FFF5F8;
-  --surface: #FFFFFF;
-  --surface-var: #FCECF2;
-  --border: #F2D5E0;
-  --border-soft: #F5DCE6;
-  --text: #3A222C;
-  --muted: #846070;
-  --green: #2F8F62;
-  --green-bg: #E6F6EE;
-  --orange: #D97236;
+  --primary: #C94A78;
+  --primary-dark: #A63660;
+  --secondary: #EE8FB3;
+  --primary-soft: rgba(238, 143, 179, 0.22);
+  --bg: #FFF4F7;
+  --surface: rgba(255, 255, 255, 0.86);
+  --surface-var: rgba(252, 232, 240, 0.78);
+  --border: #F2CCD9;
+  --border-soft: #F7DBE5;
+  --text: #3B1F2B;
+  --muted: #885C6E;
+  --green: #2B8A5E;
+  --green-bg: #E5F6EE;
+  --orange: #D46C34;
   --orange-bg: #FFF0E6;
-  --red: #CC3350;
+  --red: #C82F4E;
   --red-bg: #FFE6EC;
-  --blue: #5B7FD9;
+  --blue: #5277CE;
   --blue-bg: #EBF1FF;
-  --shadow: 0 4px 16px rgba(217, 91, 135, 0.10);
-  --shadow-sm: 0 2px 8px rgba(217, 91, 135, 0.07);
+  --shadow: 0 6px 20px rgba(201, 74, 120, 0.10);
+  --shadow-sm: 0 2px 10px rgba(201, 74, 120, 0.07);
 }
 html[data-theme="sakura"] body {
   background:
-    radial-gradient(circle at 90% 6%, #FFD9E7 0%, transparent 40%),
-    radial-gradient(circle at 8% 88%, #FFE8DF 0%, transparent 38%),
-    #FFF5F8;
+    radial-gradient(circle at 92% 4%, #FFD2E4 0%, transparent 40%),
+    radial-gradient(circle at 6% 90%, #FFE4DC 0%, transparent 40%),
+    #FFF4F7;
+}
+html[data-theme="sakura"] #app-header h2,
+html[data-theme="sakura"] .setup-box h1,
+html[data-theme="sakura"] .thang-ten,
+html[data-theme="sakura"] .modal-header h3,
+html[data-theme="sakura"] .card-big-amount {
+  font-family: "Lora", Georgia, serif;
 }
 html[data-theme="sakura"] #app-header {
-  background: linear-gradient(135deg, #D95B87, #F093B5);
+  background: linear-gradient(135deg, #CF5280 0%, #EE97B8 100%);
+  border-radius: 0 0 32px 32px;
+}
+html[data-theme="sakura"] .card,
+html[data-theme="sakura"] .setup-panel,
+html[data-theme="sakura"] .debt-card {
+  border-radius: 22px 12px 22px 12px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+html[data-theme="sakura"] .btn {
+  border-radius: 999px;
+}
+html[data-theme="sakura"] .hero-card {
+  background: linear-gradient(135deg, rgba(255,255,255,0.92), rgba(255,228,238,0.88));
+  border-color: #EEB3C8;
 }
 
-/* 3. ĐÊM TRĂNG (MOONLIGHT) */
+/* 3. ĐÊM TRĂNG (MOONLIGHT) — deep starlit indigo sky & glowing silver accents */
 html[data-theme="moon"] {
-  --primary: #7FA8FF;
-  --primary-dark: #5C88E6;
-  --secondary: #A9C4FF;
-  --primary-soft: rgba(127, 168, 255, 0.16);
-  --bg: #0D1326;
-  --surface: #17213D;
-  --surface-var: #212E52;
-  --border: #2D3E6B;
-  --border-soft: #26355C;
-  --text: #EBF0FF;
-  --muted: #98A9D4;
-  --green: #5CE0A0;
-  --green-bg: rgba(92, 224, 160, 0.14);
-  --orange: #FFAE5C;
-  --orange-bg: rgba(255, 174, 92, 0.15);
-  --red: #FF7888;
-  --red-bg: rgba(255, 120, 136, 0.15);
-  --blue: #80C4FF;
-  --blue-bg: rgba(128, 196, 255, 0.15);
-  --shadow: 0 6px 20px rgba(4, 8, 22, 0.45);
-  --shadow-sm: 0 3px 10px rgba(4, 8, 22, 0.35);
+  --primary: #8AB4FF;
+  --primary-dark: #5B8FEF;
+  --secondary: #C2D6FF;
+  --primary-soft: rgba(138, 180, 255, 0.16);
+  --bg: #080E21;
+  --surface: rgba(20, 31, 62, 0.72);
+  --surface-var: rgba(31, 46, 86, 0.65);
+  --border: rgba(154, 185, 255, 0.24);
+  --border-soft: rgba(154, 185, 255, 0.14);
+  --text: #EEF3FF;
+  --muted: #9AAED9;
+  --green: #63E6AC;
+  --green-bg: rgba(99, 230, 172, 0.14);
+  --orange: #FFB366;
+  --orange-bg: rgba(255, 179, 102, 0.15);
+  --red: #FF7B8C;
+  --red-bg: rgba(255, 123, 140, 0.15);
+  --blue: #85C8FF;
+  --blue-bg: rgba(133, 200, 255, 0.15);
+  --shadow: 0 8px 24px rgba(2, 6, 20, 0.5), 0 0 0 1px rgba(164, 198, 255, 0.08);
+  --shadow-sm: 0 4px 12px rgba(2, 6, 20, 0.38);
 }
 html[data-theme="moon"] body {
   background:
-    radial-gradient(circle at 85% 8%, rgba(164, 194, 255, 0.16) 0%, transparent 32%),
-    radial-gradient(circle at 12% 75%, rgba(92, 118, 210, 0.14) 0%, transparent 40%),
-    linear-gradient(180deg, #0E152B 0%, #090D1A 100%);
+    radial-gradient(circle at 86% 10%, rgba(200, 222, 255, 0.18) 0%, transparent 26%),
+    radial-gradient(circle at 14% 78%, rgba(92, 128, 230, 0.14) 0%, transparent 42%),
+    linear-gradient(180deg, #0E1733 0%, #060B18 100%);
+}
+html[data-theme="moon"] #app-header h2,
+html[data-theme="moon"] .setup-box h1,
+html[data-theme="moon"] .thang-ten {
+  font-family: "Lora", Georgia, serif;
+}
+html[data-theme="moon"] .card,
+html[data-theme="moon"] .item,
+html[data-theme="moon"] .debt-card,
+html[data-theme="moon"] .lich,
+html[data-theme="moon"] .thang-nav,
+html[data-theme="moon"] .rpg-stat,
+html[data-theme="moon"] #bottom-nav,
+html[data-theme="moon"] .modal-box {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 html[data-theme="moon"] #app-header {
-  background: linear-gradient(135deg, #1E2E5C, #344D8E);
+  background: linear-gradient(135deg, rgba(22, 37, 79, 0.90), rgba(45, 68, 128, 0.80));
+  border-bottom: 1px solid rgba(173, 204, 255, 0.25);
+  backdrop-filter: blur(14px);
+}
+html[data-theme="moon"] .hero-card {
+  box-shadow: 0 0 28px rgba(138, 180, 255, 0.16), var(--shadow);
+  border-color: rgba(164, 198, 255, 0.36);
+}
+html[data-theme="moon"] #fab {
+  background: linear-gradient(135deg, #6EA2FF, #A5C4FF);
+  color: #0B142C;
+  box-shadow: 0 0 22px rgba(138, 180, 255, 0.45);
 }
 
-/* 4. ÊM DỊU (COZY SAGE) */
+/* 4. ÊM DỊU (COZY BOTANICAL) — warm linen paper, calm serif accents, sage leaves */
 html[data-theme="calm"] {
-  --primary: #4E7A61;
-  --primary-dark: #3B5F4B;
-  --secondary: #759F87;
-  --primary-soft: #E5EFE8;
-  --bg: #F5F2EB;
-  --surface: #FFFDF9;
-  --surface-var: #ECE8DF;
-  --border: #DDD7CB;
-  --border-soft: #E3DED3;
-  --text: #2B2E29;
-  --muted: #6C7066;
-  --green: #3E7D55;
-  --green-bg: #E6F2E9;
-  --orange: #C66B36;
-  --orange-bg: #F9ECE3;
-  --red: #B84343;
-  --red-bg: #F8E8E8;
+  --primary: #4A785E;
+  --primary-dark: #365B46;
+  --secondary: #76A288;
+  --primary-soft: rgba(74, 120, 94, 0.13);
+  --bg: #F3EFE4;
+  --surface: rgba(255, 253, 247, 0.90);
+  --surface-var: #E9E4D6;
+  --border: #D9D2C0;
+  --border-soft: #E4DEC9;
+  --text: #272B24;
+  --muted: #686E60;
+  --green: #3B7A52;
+  --green-bg: #E5F1E7;
+  --orange: #C46833;
+  --orange-bg: #F9EBE1;
+  --red: #B44242;
+  --red-bg: #F8E7E7;
   --blue: #467294;
   --blue-bg: #E6EFF5;
-  --shadow: 0 3px 12px rgba(43, 46, 41, 0.06);
-  --shadow-sm: 0 1px 5px rgba(43, 46, 41, 0.05);
+  --shadow: 0 4px 14px rgba(55, 58, 46, 0.07);
+  --shadow-sm: 0 2px 6px rgba(55, 58, 46, 0.05);
+}
+html[data-theme="calm"] body {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(154, 188, 152, 0.22) 0%, transparent 40%),
+    radial-gradient(circle at 90% 88%, rgba(226, 206, 174, 0.30) 0%, transparent 42%),
+    #F3EFE4;
+}
+html[data-theme="calm"] #app-header h2,
+html[data-theme="calm"] .setup-box h1,
+html[data-theme="calm"] .thang-ten,
+html[data-theme="calm"] .card-big-amount {
+  font-family: "Lora", Georgia, serif;
 }
 html[data-theme="calm"] #app-header {
-  background: linear-gradient(135deg, #4E7A61, #6E9880);
+  background: linear-gradient(135deg, #47735B, #6A947B);
+}
+html[data-theme="calm"] .card,
+html[data-theme="calm"] .debt-card,
+html[data-theme="calm"] .setup-panel {
+  border-radius: 20px;
 }
 
-/* 5. BẠC HÀ (MINT FRESH) */
+/* 5. BẠC HÀ (MINT AURORA) — crisp geometric fintech, clean lines, aurora waves */
 html[data-theme="mint"] {
-  --primary: #0D9488;
-  --primary-dark: #0A766D;
-  --secondary: #2DD4BF;
-  --primary-soft: #E0F7F4;
-  --bg: #F2FAF9;
-  --surface: #FFFFFF;
-  --surface-var: #E6F4F2;
-  --border: #CEE8E4;
-  --border-soft: #DAEEEB;
-  --text: #13302E;
-  --muted: #4E7572;
-  --green: #15803D;
+  --primary: #0B8F83;
+  --primary-dark: #087067;
+  --secondary: #22C7B4;
+  --primary-soft: rgba(11, 143, 131, 0.12);
+  --bg: #EFFBF9;
+  --surface: rgba(255, 255, 255, 0.88);
+  --surface-var: rgba(225, 246, 242, 0.82);
+  --border: #BEE4DE;
+  --border-soft: #D6EFEA;
+  --text: #0F2E2B;
+  --muted: #46706C;
+  --green: #147E3C;
   --green-bg: #DCFCE7;
   --orange: #D97706;
   --orange-bg: #FEF3C7;
@@ -1928,72 +2032,127 @@ html[data-theme="mint"] {
   --red-bg: #FEE2E2;
   --blue: #0284C7;
   --blue-bg: #E0F2FE;
-  --shadow: 0 4px 14px rgba(13, 148, 136, 0.09);
-  --shadow-sm: 0 2px 7px rgba(13, 148, 136, 0.06);
+  --shadow: 0 6px 18px rgba(11, 143, 131, 0.09);
+  --shadow-sm: 0 2px 8px rgba(11, 143, 131, 0.06);
+}
+html[data-theme="mint"] #app-header h2,
+html[data-theme="mint"] .card-title,
+html[data-theme="mint"] .thang-ten,
+html[data-theme="mint"] .btn {
+  font-family: "Chakra Petch", "Be Vietnam Pro", sans-serif;
 }
 html[data-theme="mint"] #app-header {
-  background: linear-gradient(135deg, #0D9488, #14B8A6);
+  background: linear-gradient(125deg, #0A8479, #15B8A6, #2DD4BF);
+}
+html[data-theme="mint"] .card,
+html[data-theme="mint"] .item,
+html[data-theme="mint"] .debt-card {
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
 }
 
-/* 6. HOÀNG HÔN (SUNSET) */
+/* 6. HOÀNG HÔN (SUNSET HORIZON) — warm twilight sky, drifting clouds & rounded pills */
 html[data-theme="sunset"] {
-  --primary: #D9652B;
-  --primary-dark: #B54F1C;
-  --secondary: #F29452;
-  --primary-soft: #FFEDE2;
-  --bg: #FFF6F0;
-  --surface: #FFFFFF;
-  --surface-var: #FBECE2;
-  --border: #F2D7C6;
-  --border-soft: #F5DEC9;
-  --text: #382218;
-  --muted: #866252;
-  --green: #2B8A56;
-  --green-bg: #E6F6EC;
-  --orange: #C95B16;
-  --orange-bg: #FFEAD9;
-  --red: #C8323F;
-  --red-bg: #FFE5E7;
-  --blue: #3C72B8;
+  --primary: #D4572C;
+  --primary-dark: #AE411D;
+  --secondary: #F49752;
+  --primary-soft: rgba(244, 151, 82, 0.20);
+  --bg: #FFF3EA;
+  --surface: rgba(255, 252, 248, 0.84);
+  --surface-var: rgba(252, 229, 212, 0.78);
+  --border: #F2CEB6;
+  --border-soft: #F7DEC9;
+  --text: #361F17;
+  --muted: #845D4E;
+  --green: #268652;
+  --green-bg: #E5F6EC;
+  --orange: #C75414;
+  --orange-bg: #FFE7D4;
+  --red: #C62F3D;
+  --red-bg: #FFE3E6;
+  --blue: #396EB5;
   --blue-bg: #E8F1FC;
-  --shadow: 0 4px 16px rgba(217, 101, 43, 0.11);
-  --shadow-sm: 0 2px 8px rgba(217, 101, 43, 0.07);
+  --shadow: 0 6px 22px rgba(212, 87, 44, 0.13);
+  --shadow-sm: 0 2px 10px rgba(212, 87, 44, 0.08);
 }
 html[data-theme="sunset"] body {
   background:
-    radial-gradient(circle at 86% 6%, #FFDCC4 0%, transparent 40%),
-    radial-gradient(circle at 10% 90%, #FFE6F0 0%, transparent 38%),
-    #FFF6F0;
+    radial-gradient(circle at 80% 10%, #FFC99E 0%, transparent 38%),
+    radial-gradient(circle at 18% 92%, #FFD6E6 0%, transparent 40%),
+    linear-gradient(180deg, #FFE8D6 0%, #FFF4EC 52%, #FCE8F1 100%);
 }
 html[data-theme="sunset"] #app-header {
-  background: linear-gradient(135deg, #D9533F, #F09348);
+  background: linear-gradient(135deg, #CF4A46 0%, #EA7B3C 55%, #F7AE5B 100%);
+  border-radius: 0 0 28px 28px;
+}
+html[data-theme="sunset"] .card,
+html[data-theme="sunset"] .debt-card,
+html[data-theme="sunset"] .setup-panel {
+  border-radius: 22px;
+  backdrop-filter: blur(8px);
+}
+html[data-theme="sunset"] .btn {
+  border-radius: 999px;
 }
 
-/* 7. TỐI GIẢN ĐEN (MINIMAL DARK) */
+/* 7. TỐI GIẢN ĐEN (OLED MONO) — pitch black, hairline borders, JetBrains Mono numbers */
 html[data-theme="minimal-dark"] {
-  --primary: #9B87F5;
-  --primary-dark: #7E69E8;
-  --secondary: #B9ABFA;
-  --primary-soft: rgba(155, 135, 245, 0.16);
-  --bg: #0E0F13;
-  --surface: #171920;
-  --surface-var: #22252F;
-  --border: #2C303D;
-  --border-soft: #242732;
-  --text: #F2F3F7;
-  --muted: #989EB0;
+  --primary: #A692FF;
+  --primary-dark: #866CF5;
+  --secondary: #C5B7FF;
+  --primary-soft: rgba(166, 146, 255, 0.15);
+  --bg: #07080B;
+  --surface: rgba(18, 20, 26, 0.90);
+  --surface-var: rgba(29, 32, 41, 0.90);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-soft: rgba(255, 255, 255, 0.07);
+  --text: #F4F5F8;
+  --muted: #8E95A8;
   --green: #4ADE80;
-  --green-bg: rgba(74, 222, 128, 0.14);
+  --green-bg: rgba(74, 222, 128, 0.12);
   --orange: #FB923C;
-  --orange-bg: rgba(251, 146, 60, 0.15);
+  --orange-bg: rgba(251, 146, 60, 0.13);
   --red: #F87171;
-  --red-bg: rgba(248, 113, 113, 0.15);
+  --red-bg: rgba(248, 113, 113, 0.13);
   --blue: #60A5FA;
-  --blue-bg: rgba(96, 165, 250, 0.15);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --blue-bg: rgba(96, 165, 250, 0.13);
+  --shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+html[data-theme="minimal-dark"] .card-big-amount,
+html[data-theme="minimal-dark"] .item-amount,
+html[data-theme="minimal-dark"] .stat-val,
+html[data-theme="minimal-dark"] .debt-stat-val,
+html[data-theme="minimal-dark"] .status-box .big,
+html[data-theme="minimal-dark"] .money-input {
+  font-family: "JetBrains Mono", monospace;
+  letter-spacing: -0.5px;
+}
+html[data-theme="minimal-dark"] .card,
+html[data-theme="minimal-dark"] .item,
+html[data-theme="minimal-dark"] .debt-card,
+html[data-theme="minimal-dark"] .rpg-stat,
+html[data-theme="minimal-dark"] .lich,
+html[data-theme="minimal-dark"] .thang-nav {
+  border-radius: 10px;
 }
 html[data-theme="minimal-dark"] #app-header {
-  background: #171920;
+  background: rgba(12, 14, 18, 0.92);
   border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+}
+
+/* ===== FX PICKER SECTION ===== */
+.fx-section-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  margin: 14px 0 6px;
+}
+.fx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }

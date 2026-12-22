@@ -197,21 +197,45 @@ function bindMoneyInput(el, onValue) {
   });
 }
 
-// ==================== THEME (8 GIAO DIỆN) ====================
+// ==================== THEME & ANIMATED BACKGROUND (8 GIAO DIỆN + NỀN ĐỘNG) ====================
 const DS_THEME = [
-  { id: "pixel",        ten: "Pixel RPG",    icon: "👾", desc: "Cổ điển, vuông vức",   bg: "#F3EFE2", card: "#FFFDF7", accent: "#5E48D6", meta: "#5E48D6" },
-  { id: "glass",        ten: "Liquid Glass", icon: "💧", desc: "Kính mờ trong suốt",   bg: "linear-gradient(135deg,#FFD6EC,#BFE7FF,#D7CCFF)", card: "rgba(255,255,255,0.7)", accent: "#4F6BFF", meta: "#4F6BFF" },
-  { id: "sakura",       ten: "Anh Đào",      icon: "🌸", desc: "Hồng phấn dịu dàng",   bg: "#FFF0F5", card: "#FFFFFF", accent: "#D95B87", meta: "#D95B87" },
-  { id: "moon",         ten: "Đêm Trăng",    icon: "🌙", desc: "Xanh đêm ánh bạc",     bg: "linear-gradient(135deg,#1A264A,#0D1326)", card: "#22305A", accent: "#7FA8FF", meta: "#0D1326" },
-  { id: "calm",         ten: "Êm Dịu",       icon: "🌿", desc: "Xanh lá sage ấm áp",   bg: "#F5F2EB", card: "#FFFDF9", accent: "#4E7A61", meta: "#4E7A61" },
-  { id: "mint",         ten: "Bạc Hà",       icon: "🧊", desc: "Tươi mát, gọn gàng",   bg: "#E6F7F5", card: "#FFFFFF", accent: "#0D9488", meta: "#0D9488" },
-  { id: "sunset",       ten: "Hoàng Hôn",    icon: "🌅", desc: "Cam đào ấm cúng",      bg: "linear-gradient(135deg,#FFE2CE,#FFF4EC)", card: "#FFFFFF", accent: "#D9652B", meta: "#D9652B" },
-  { id: "minimal-dark", ten: "Tối Giản Đen", icon: "🖤", desc: "Dark mode hiện đại",   bg: "#0E0F13", card: "#1E212B", accent: "#9B87F5", meta: "#0E0F13" }
+  { id: "pixel",        ten: "Pixel RPG",    icon: "👾", desc: "Vuông vức, rõ nét",     fx: "grid",   bg: "#F3EFE2", card: "#FFFDF7", accent: "#5E48D6", meta: "#5E48D6" },
+  { id: "glass",        ten: "Liquid Glass", icon: "💧", desc: "Kính mờ & orb màu",     fx: "orbs",   bg: "linear-gradient(135deg,#FFD1EC,#B5E6FF,#D3C4FF)", card: "rgba(255,255,255,0.65)", accent: "#3B5CFF", meta: "#3B5CFF" },
+  { id: "sakura",       ten: "Anh Đào",      icon: "🌸", desc: "Font mềm & hoa rơi",    fx: "petals", bg: "#FFF0F5", card: "#FFFFFF", accent: "#C94A78", meta: "#C94A78" },
+  { id: "moon",         ten: "Đêm Trăng",    icon: "🌙", desc: "Trăng khuyết & sao",    fx: "stars",  bg: "linear-gradient(135deg,#142147,#080E21)", card: "#1E2D5A", accent: "#8AB4FF", meta: "#080E21" },
+  { id: "calm",         ten: "Êm Dịu",       icon: "🌿", desc: "Giấy ấm & bụi sáng",    fx: "motes",  bg: "#F3EFE4", card: "#FFFDF7", accent: "#4A785E", meta: "#4A785E" },
+  { id: "mint",         ten: "Bạc Hà",       icon: "🧊", desc: "Fintech & cực quang",   fx: "aurora", bg: "#E6F8F5", card: "#FFFFFF", accent: "#0B8F83", meta: "#0B8F83" },
+  { id: "sunset",       ten: "Hoàng Hôn",    icon: "🌅", desc: "Nắng chiều & mây trôi", fx: "clouds", bg: "linear-gradient(135deg,#FFC99E,#FFE8D6,#FCE8F1)", card: "#FFFFFF", accent: "#D4572C", meta: "#D4572C" },
+  { id: "minimal-dark", ten: "Tối Giản Đen", icon: "🖤", desc: "OLED & số monospace",   fx: "off",    bg: "#07080B", card: "#181B22", accent: "#A692FF", meta: "#07080B" }
 ];
+
+const DS_BG_FX = [
+  { id: "auto",   ten: "✨ Theo giao diện" },
+  { id: "off",    ten: "⛔ Tắt" },
+  { id: "petals", ten: "🌸 Hoa anh đào" },
+  { id: "stars",  ten: "🌙 Trăng & sao" },
+  { id: "orbs",   ten: "💧 Bong bóng kính" },
+  { id: "aurora", ten: "🧊 Sóng cực quang" },
+  { id: "clouds", ten: "🌅 Mây hoàng hôn" },
+  { id: "motes",  ten: "🌿 Bụi sáng ấm" },
+  { id: "grid",   ten: "👾 Pixel trôi" }
+];
+
+let bgFxPref = localStorage.getItem("bgFxPref") || "auto";
+let _fxRaf = null;
+let _fxMode = "off";
+let _fxState = [];
+let _fxTime = 0;
 
 function getCurrentTheme() {
   const cur = document.documentElement.getAttribute("data-theme") || "pixel";
   return DS_THEME.some(t => t.id === cur) ? cur : "pixel";
+}
+
+function getEffectiveFx() {
+  if (bgFxPref !== "auto") return bgFxPref;
+  const info = DS_THEME.find(t => t.id === getCurrentTheme()) || DS_THEME[0];
+  return info.fx || "off";
 }
 
 function updateThemeUI() {
@@ -221,6 +245,7 @@ function updateThemeUI() {
   if (meta) meta.setAttribute("content", info.meta);
   const btn = document.getElementById("theme-toggle-btn");
   if (btn) btn.title = `Giao diện: ${info.ten} (bấm để đổi)`;
+  startBgFx(getEffectiveFx());
 }
 
 function renderThemeGridHtml() {
@@ -237,6 +262,10 @@ function renderThemeGridHtml() {
       </div>
       <div class="theme-desc">${t.desc}</div>
     </button>`).join("")}
+  </div>
+  <div class="fx-section-title">🎬 Nền động (Ambient Background)</div>
+  <div class="fx-chips">
+    ${DS_BG_FX.map(f => `<button type="button" class="chip ${bgFxPref === f.id ? "active" : ""}" onclick="chonNenDong('${f.id}')">${f.ten}</button>`).join("")}
   </div>`;
 }
 
@@ -248,19 +277,253 @@ window.chonGiaoDien = (id) => {
   const info = DS_THEME.find(t => t.id === id);
   toast(`${info.icon} Đã đổi sang: ${info.ten}`);
   if (document.getElementById("modal").classList.contains("active") && document.getElementById("modal-title").textContent.includes("giao diện")) {
-    moModal("Chọn giao diện", renderThemeGridHtml());
+    moModal("Chọn giao diện & nền động", renderThemeGridHtml());
+  } else if (tab === "caidat") {
+    render();
+  }
+};
+
+window.chonNenDong = (fxId) => {
+  if (!DS_BG_FX.some(f => f.id === fxId)) return;
+  bgFxPref = fxId;
+  localStorage.setItem("bgFxPref", fxId);
+  startBgFx(getEffectiveFx());
+  const info = DS_BG_FX.find(f => f.id === fxId);
+  toast(`Nền động: ${info.ten}`);
+  if (document.getElementById("modal").classList.contains("active") && document.getElementById("modal-title").textContent.includes("giao diện")) {
+    moModal("Chọn giao diện & nền động", renderThemeGridHtml());
   } else if (tab === "caidat") {
     render();
   }
 };
 
 window.moChonGiaoDien = () => {
-  moModal("Chọn giao diện", renderThemeGridHtml());
+  moModal("Chọn giao diện & nền động", renderThemeGridHtml());
 };
 
 window.toggleTheme = () => {
   moChonGiaoDien();
 };
+
+// ===== CANVAS AMBIENT FX ENGINE =====
+function seedFxParticles(mode, w, h) {
+  _fxState = [];
+  if (mode === "petals") {
+    for (let i = 0; i < 24; i++) {
+      _fxState.push({
+        x: Math.random() * w, y: Math.random() * h,
+        r: 5 + Math.random() * 6,
+        vx: -0.35 + Math.random() * 0.7, vy: 0.45 + Math.random() * 0.85,
+        rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 0.03,
+        sway: Math.random() * Math.PI * 2, alpha: 0.45 + Math.random() * 0.4
+      });
+    }
+  } else if (mode === "stars") {
+    for (let i = 0; i < 65; i++) {
+      _fxState.push({
+        x: Math.random() * w, y: Math.random() * h * 0.85,
+        r: 0.7 + Math.random() * 1.9,
+        phase: Math.random() * Math.PI * 2, speed: 0.015 + Math.random() * 0.035
+      });
+    }
+  } else if (mode === "orbs") {
+    const colors = ["rgba(255,160,218,0.42)", "rgba(130,210,255,0.42)", "rgba(182,155,255,0.40)", "rgba(120,240,210,0.34)"];
+    for (let i = 0; i < 6; i++) {
+      _fxState.push({
+        x: Math.random() * w, y: Math.random() * h,
+        r: 95 + Math.random() * 120,
+        vx: (Math.random() - 0.5) * 0.42, vy: (Math.random() - 0.5) * 0.42,
+        c: colors[i % colors.length]
+      });
+    }
+  } else if (mode === "clouds") {
+    for (let i = 0; i < 6; i++) {
+      _fxState.push({
+        x: Math.random() * (w + 260) - 130,
+        y: h * (0.1 + Math.random() * 0.55),
+        w: 120 + Math.random() * 140,
+        h: 34 + Math.random() * 28,
+        vx: 0.14 + Math.random() * 0.24,
+        alpha: 0.24 + Math.random() * 0.22
+      });
+    }
+  } else if (mode === "motes") {
+    for (let i = 0; i < 28; i++) {
+      _fxState.push({
+        x: Math.random() * w, y: Math.random() * h,
+        r: 1.8 + Math.random() * 3.8,
+        vx: (Math.random() - 0.5) * 0.25, vy: -0.15 - Math.random() * 0.25,
+        phase: Math.random() * Math.PI * 2, alpha: 0.25 + Math.random() * 0.35
+      });
+    }
+  } else if (mode === "grid") {
+    const cols = ["#5E48D6", "#FF8A3D", "#2EB872", "#3B9EFF", "#E64980"];
+    for (let i = 0; i < 22; i++) {
+      _fxState.push({
+        x: Math.floor(Math.random() * Math.max(1, w / 16)) * 16,
+        y: Math.random() * h,
+        s: Math.random() > 0.5 ? 8 : 6,
+        vy: -0.22 - Math.random() * 0.38,
+        c: cols[i % cols.length],
+        alpha: 0.18 + Math.random() * 0.22
+      });
+    }
+  }
+}
+
+function startBgFx(mode) {
+  const canvas = document.getElementById("bg-fx-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (_fxRaf) { cancelAnimationFrame(_fxRaf); _fxRaf = null; }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth, h = window.innerHeight;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  _fxMode = mode;
+  if (mode === "off" || (bgFxPref === "auto" && reduced)) return;
+
+  seedFxParticles(mode, w, h);
+
+  const drawFrame = () => {
+    if (document.hidden) { _fxRaf = requestAnimationFrame(drawFrame); return; }
+    _fxTime += 0.016;
+    const cw = window.innerWidth, ch = window.innerHeight;
+    ctx.clearRect(0, 0, cw, ch);
+
+    if (mode === "petals") {
+      for (const p of _fxState) {
+        p.sway += 0.025;
+        p.x += p.vx + Math.sin(p.sway) * 0.45;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        if (p.y > ch + 20) { p.y = -18; p.x = Math.random() * cw; }
+        if (p.x < -20) p.x = cw + 18;
+        if (p.x > cw + 20) p.x = -18;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = "#F5A0BE";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.r, p.r * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (mode === "stars") {
+      // Glowing crescent moon
+      const mx = cw - Math.min(92, cw * 0.14), my = 112;
+      const g = ctx.createRadialGradient(mx, my, 8, mx, my, 84);
+      g.addColorStop(0, "rgba(210, 228, 255, 0.34)");
+      g.addColorStop(1, "rgba(210, 228, 255, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(mx, my, 84, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.fillStyle = "#DCEBFF";
+      ctx.beginPath(); ctx.arc(mx, my, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath(); ctx.arc(mx + 9, my - 6, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      for (const s of _fxState) {
+        s.phase += s.speed;
+        const a = 0.25 + 0.7 * (0.5 + 0.5 * Math.sin(s.phase));
+        ctx.globalAlpha = a;
+        ctx.fillStyle = "#EAF2FF";
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (mode === "orbs") {
+      for (const o of _fxState) {
+        o.x += o.vx; o.y += o.vy;
+        if (o.x < -o.r) o.x = cw + o.r;
+        if (o.x > cw + o.r) o.x = -o.r;
+        if (o.y < -o.r) o.y = ch + o.r;
+        if (o.y > ch + o.r) o.y = -o.r;
+        const g = ctx.createRadialGradient(o.x, o.y, 10, o.x, o.y, o.r);
+        g.addColorStop(0, o.c);
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (mode === "aurora") {
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        const baseY = ch * (0.28 + k * 0.22);
+        ctx.moveTo(0, ch);
+        for (let x = 0; x <= cw; x += 28) {
+          const y = baseY + Math.sin(x * 0.008 + _fxTime * (0.8 + k * 0.25) + k * 2) * 32;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(cw, ch);
+        ctx.closePath();
+        ctx.fillStyle = k === 0 ? "rgba(45, 212, 191, 0.14)" : (k === 1 ? "rgba(20, 184, 166, 0.10)" : "rgba(56, 189, 248, 0.09)");
+        ctx.fill();
+      }
+    } else if (mode === "clouds") {
+      // Soft glowing sun
+      const sx = cw * 0.78, sy = 128;
+      const g = ctx.createRadialGradient(sx, sy, 12, sx, sy, 130);
+      g.addColorStop(0, "rgba(255, 194, 120, 0.50)");
+      g.addColorStop(1, "rgba(255, 194, 120, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, 130, 0, Math.PI * 2); ctx.fill();
+      for (const c of _fxState) {
+        c.x += c.vx;
+        if (c.x - c.w > cw + 40) c.x = -c.w - 40;
+        ctx.globalAlpha = c.alpha;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y, c.w * 0.5, c.h * 0.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(c.x - c.w * 0.22, c.y + 4, c.w * 0.3, c.h * 0.38, 0, 0, Math.PI * 2);
+        ctx.ellipse(c.x + c.w * 0.24, c.y + 5, c.w * 0.28, c.h * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (mode === "motes") {
+      for (const m of _fxState) {
+        m.phase += 0.03;
+        m.x += m.vx + Math.sin(m.phase) * 0.22;
+        m.y += m.vy;
+        if (m.y < -12) { m.y = ch + 10; m.x = Math.random() * cw; }
+        ctx.globalAlpha = m.alpha * (0.6 + 0.4 * Math.sin(m.phase));
+        ctx.fillStyle = "#7BA889";
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (mode === "grid") {
+      for (const p of _fxState) {
+        p.y += p.vy;
+        if (p.y < -16) {
+          p.y = ch + 16;
+          p.x = Math.floor(Math.random() * Math.max(1, cw / 16)) * 16;
+        }
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.c;
+        ctx.fillRect(p.x, Math.floor(p.y / 2) * 2, p.s, p.s);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _fxRaf = requestAnimationFrame(drawFrame);
+  };
+
+  _fxRaf = requestAnimationFrame(drawFrame);
+}
+
+let _fxResizeT = null;
+window.addEventListener("resize", () => {
+  clearTimeout(_fxResizeT);
+  _fxResizeT = setTimeout(() => {
+    if (_fxMode && _fxMode !== "off") startBgFx(_fxMode);
+  }, 180);
+});
 
 // ==================== OFFLINE STATUS ====================
 function updateOnlineStatus() {
