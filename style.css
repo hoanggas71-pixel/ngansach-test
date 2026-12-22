@@ -1220,3 +1220,169 @@ textarea { resize: vertical; min-height: 62px; }
   margin-top: 8px;
 }
 .empty .icon { font-size: 38px; margin-bottom: 8px; }
+
+/* ===== RPG STATS GRID (TRANG CHỦ) ===== */
+.rpg-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.rpg-stat {
+  background: var(--surface);
+  border: 3px solid var(--border);
+  padding: 11px 12px;
+  box-shadow: var(--shadow-sm);
+}
+.rpg-stat .stat-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.rpg-stat .stat-val {
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: 3px;
+  color: var(--text);
+}
+
+/* ===== BACKUP REMINDER BANNER ===== */
+.backup-reminder {
+  background: #FFF3B0;
+  color: #1F1B2E;
+  border: 3px solid var(--border);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+[data-theme="dark"] .backup-reminder {
+  background: #4A3E10;
+  color: #FFE98A;
+}
+
+/* ===== COLLAPSIBLE FILTER TOOLBAR ===== */
+.filter-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+.filter-toolbar .search-row {
+  flex: 1;
+  margin-bottom: 0;
+}
+.filter-toggle-btn {
+  border: 3px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.filter-toggle-btn.active {
+  background: var(--primary);
+  color: #FFFDF7;
+}
+.filter-panel {
+  background: var(--surface-var);
+  border: 2px dashed var(--border);
+  padding: 8px 10px 4px;
+  margin-bottom: 10px;
+}
+
+/* ===== TRASH / SNAPSHOT ROWS ===== */
+.backup-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-var);
+  border: 2px solid var(--border);
+  padding: 10px;
+  margin-bottom: 8px;
+}
+.backup-row-body { flex: 1; min-width: 0; }
+.backup-row-title { font-weight: 700; font-size: 14px; }
+.backup-row-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* ===== DESKTOP 2-COLUMN LAYOUT (≥ 900px) ===== */
+@media (min-width: 900px) {
+  #scr-main.active {
+    display: grid;
+    grid-template-columns: 230px 1fr;
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+  }
+  #bottom-nav {
+    position: sticky;
+    top: 0;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    height: 100vh;
+    flex-direction: column;
+    border-top: none;
+    border-right: 4px solid var(--border);
+    padding: 16px 10px;
+    gap: 8px;
+    background: var(--surface);
+  }
+  .nav-item {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 3px solid transparent;
+    border-right: 3px solid transparent;
+    text-align: left;
+  }
+  .nav-item:last-child { border-right: 3px solid transparent; }
+  .nav-item:hover { background: var(--surface-var); border-color: var(--border-soft); }
+  .nav-item.active {
+    background: var(--primary);
+    color: #FFFDF7;
+    border-color: var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+  .nav-item span { font-size: 20px; }
+  .nav-item small { font-size: 14px; }
+  #app-header {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 16px 28px;
+  }
+  #app-content {
+    grid-column: 2;
+    grid-row: 2;
+    max-width: 920px;
+    padding: 20px 28px 110px;
+  }
+  #fab {
+    right: 32px;
+    bottom: 28px;
+  }
+  .debt-fab-bar {
+    left: calc(230px + (100% - 230px) / 2);
+    bottom: 22px;
+    max-width: 560px;
+  }
+  .toast {
+    left: calc(230px + (100% - 230px) / 2);
+    bottom: 30px;
+  }
+}

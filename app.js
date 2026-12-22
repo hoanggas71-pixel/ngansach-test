@@ -33,6 +33,8 @@ let house = null;
 let khoanChis = [];
 let thanhToans = [];
 let khoanNos = [];
+let thungRacs = [];
+let localSnapshots = [];
 let isLoading = false;
 
 let unsubs = [];
@@ -45,12 +47,24 @@ let ngayChon = -1;
 let ctSearch = "";
 let ctFilter = "all"; // all | chuatt | chung | rieng | p1 | p2
 let ctLoai = "all";
+let ctShowFilter = false;
 
 // State: Sổ nợ (xây lại hoàn toàn)
 let snView = "person"; // person | item
 let snFilter = "open"; // open | thu | chi | overdue | done | all
 let snSearch = "";
+let snShowFilter = false;
 let snExpanded = new Set();
+
+// Backup & Google Sheets config
+const TRASH_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const SNAP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const BACKUP_REMIND_DAYS = 7;
+let lastBackupAt = Number(localStorage.getItem("lastBackupAt") || "0");
+let gsheetUrl = localStorage.getItem("gsheetUrl") || "";
+let gsheetAuto = localStorage.getItem("gsheetAuto") === "1";
+let gsheetLastSync = Number(localStorage.getItem("gsheetLastSync") || "0");
+let _didAutoSnapThisSession = false;
 
 // ==================== HELPERS ====================
 const fmtVnd = (n) => new Intl.NumberFormat("vi-VN").format(Math.round(n || 0)) + " đ";
@@ -289,10 +303,10 @@ function scheduleRender(preserveInputs = true) {
   if (_rafId) cancelAnimationFrame(_rafId);
   _rafId = requestAnimationFrame(() => {
     _rafId = null;
-    if (preserveInputs && tab === "caidat") {
-      const active = document.activeElement;
-      if (active && (active.id === "cd-ten1" || active.id === "cd-ten2")) return;
-    }
+  if (preserveInputs && tab === "caidat") {
+    const active = document.activeElement;
+    if (active && (active.id === "cd-ten1" || active.id === "cd-ten2" || active.id === "cd-gsheet-url")) return;
+  }
     if (preserveInputs && (tab === "chitieu" || tab === "sono")) {
       const active = document.activeElement;
       if (active && (active.id === "ct-search" || active.id === "sn-search")) return;
@@ -308,7 +322,10 @@ function listenAll() {
   let loadedCount = 0;
   const markLoaded = () => {
     loadedCount++;
-    if (loadedCount >= 4) isLoading = false;
+    if (loadedCount >= 5) {
+      isLoading = false;
+      onDataReadyAutoBackup();
+    }
     scheduleRender();
   };
 
@@ -343,6 +360,14 @@ function listenAll() {
     query(collection(db, "houses", maNha, "khoanNos")),
     (snap) => {
       khoanNos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      markLoaded();
+    }
+  ));
+
+  unsubs.push(onSnapshot(
+    query(collection(db, "houses", maNha, "thungRac")),
+    (snap) => {
+      thungRacs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       markLoaded();
     }
   ));
@@ -533,6 +558,29 @@ function renderHome() {
 
   let html = renderThangNav();
 
+  // Nhắc backup định kỳ (> 7 ngày)
+  const daysSinceBackup = lastBackupAt ? Math.floor((Date.now() - lastBackupAt) / 86400000) : 999;
+  if ((khoanChis.length > 0 || khoanNos.length > 0) && daysSinceBackup >= BACKUP_REMIND_DAYS) {
+    html += `<div class="backup-reminder">
+      <span>⚠️ ${lastBackupAt ? `${daysSinceBackup} ngày chưa backup` : "Chưa có bản backup nào"}</span>
+      <button class="btn btn-small btn-primary" onclick="xuatBackup()">Backup ngay</button>
+    </div>`;
+  }
+
+  // Lưới 2 ô chỉ số nhanh kiểu RPG
+  const todayStart = dauNgay(Date.now());
+  const homNayChi = khoanChis.filter(k => k.ngay >= todayStart && k.ngay < todayStart + 86400000).reduce((s, k) => s + (k.soTien || 0), 0);
+  html += `<div class="rpg-stats-grid">
+    <div class="rpg-stat">
+      <div class="stat-lbl">⚡ Hôm nay chi</div>
+      <div class="stat-val">${fmtVnd(homNayChi)}</div>
+    </div>
+    <div class="rpg-stat" style="cursor:pointer" onclick="chonTab('chitieu');setCtFilter('chuatt')">
+      <div class="stat-lbl">📌 Chưa tất toán</div>
+      <div class="stat-val" style="color:${kq.soKhoanChuaTT > 0 ? "var(--primary)" : "var(--green)"}">${kq.soKhoanChuaTT} khoản</div>
+    </div>
+  </div>`;
+
   html += `<div class="card hero-card">
     <div class="card-title">💰 Tổng chi tháng ${thangHienTai.getMonth() + 1}</div>
     <div class="card-big-amount">${fmtVnd(tongAll)}</div>
@@ -639,28 +687,37 @@ function renderChiTieu() {
   const tongLoc = ds.reduce((s, k) => s + (k.soTien || 0), 0);
 
   let html = renderThangNav();
+  const activeFilterCount = (ctFilter !== "all" ? 1 : 0) + (ctLoai !== "all" ? 1 : 0);
 
-  html += `<div class="search-row">
-    <span class="search-icon">🔍</span>
-    <input id="ct-search" placeholder="Tìm tên khoản chi, ghi chú..." value="${escapeHtml(ctSearch)}" oninput="onCtSearch(this.value)">
-    ${ctSearch ? `<button class="search-clear" onclick="onCtSearch('')" aria-label="Xóa tìm kiếm">✕</button>` : ""}
+  html += `<div class="filter-toolbar">
+    <div class="search-row">
+      <span class="search-icon">🔍</span>
+      <input id="ct-search" placeholder="Tìm tên khoản chi, ghi chú..." value="${escapeHtml(ctSearch)}" oninput="onCtSearch(this.value)">
+      ${ctSearch ? `<button class="search-clear" onclick="onCtSearch('')" aria-label="Xóa tìm kiếm">✕</button>` : ""}
+    </div>
+    <button class="filter-toggle-btn ${ctShowFilter || activeFilterCount > 0 ? "active" : ""}" onclick="toggleCtFilterPanel()">
+      ⚙️ Lọc${activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+    </button>
   </div>`;
 
-  html += `<div class="chips">
-    ${[
-      ["all", "Tất cả"],
-      ["chuatt", "Chưa TT"],
-      ["chung", "Chia đều"],
-      ["rieng", "Riêng"],
-      ["p1", p1],
-      ["p2", p2]
-    ].map(([id, lbl]) => `<button class="chip ${ctFilter === id ? "active" : ""}" onclick="setCtFilter('${id}')">${escapeHtml(lbl)}</button>`).join("")}
-  </div>`;
-
-  html += `<div class="chips" style="margin-bottom:6px">
-    <button class="chip ${ctLoai === "all" ? "active" : ""}" onclick="setCtLoai('all')">Tất cả loại</button>
-    ${DS_LOAI.map(l => `<button class="chip ${ctLoai === l.ma ? "active" : ""}" onclick="setCtLoai('${l.ma}')">${l.icon} ${l.ten}</button>`).join("")}
-  </div>`;
+  if (ctShowFilter) {
+    html += `<div class="filter-panel">
+      <div class="chips">
+        ${[
+          ["all", "Tất cả"],
+          ["chuatt", "Chưa TT"],
+          ["chung", "Chia đều"],
+          ["rieng", "Riêng"],
+          ["p1", p1],
+          ["p2", p2]
+        ].map(([id, lbl]) => `<button class="chip ${ctFilter === id ? "active" : ""}" onclick="setCtFilter('${id}')">${escapeHtml(lbl)}</button>`).join("")}
+      </div>
+      <div class="chips">
+        <button class="chip ${ctLoai === "all" ? "active" : ""}" onclick="setCtLoai('all')">Tất cả loại</button>
+        ${DS_LOAI.map(l => `<button class="chip ${ctLoai === l.ma ? "active" : ""}" onclick="setCtLoai('${l.ma}')">${l.icon} ${l.ten}</button>`).join("")}
+      </div>
+    </div>`;
+  }
 
   if (days.length === 0) {
     html += `<div class="empty"><div class="icon">📭</div>${monthList.length === 0 ? "Tháng này chưa có khoản chi nào" : "Không có khoản chi khớp bộ lọc"}</div>`;
@@ -695,6 +752,7 @@ window.onCtSearch = (val) => {
 };
 window.setCtFilter = (f) => { ctFilter = f; render(); };
 window.setCtLoai = (l) => { ctLoai = l; render(); };
+window.toggleCtFilterPanel = () => { ctShowFilter = !ctShowFilter; render(); };
 
 // ==================== TAB: TỔNG KẾT ====================
 function renderDonutSvg(arr, tong) {
@@ -931,30 +989,40 @@ function renderSoNo() {
     <button class="${snView === "item" ? "active" : ""}" onclick="setSnView('item')">📄 Theo khoản</button>
   </div>`;
 
-  html += `<div class="search-row">
-    <span class="search-icon">🔍</span>
-    <input id="sn-search" placeholder="Tìm tên người, ghi chú..." value="${escapeHtml(snSearch)}" oninput="onSnSearch(this.value)">
-    ${snSearch ? `<button class="search-clear" onclick="onSnSearch('')" aria-label="Xóa tìm kiếm">✕</button>` : ""}
+  const snFilterActive = snFilter !== "open";
+  html += `<div class="filter-toolbar">
+    <div class="search-row">
+      <span class="search-icon">🔍</span>
+      <input id="sn-search" placeholder="Tìm tên người, ghi chú..." value="${escapeHtml(snSearch)}" oninput="onSnSearch(this.value)">
+      ${snSearch ? `<button class="search-clear" onclick="onSnSearch('')" aria-label="Xóa tìm kiếm">✕</button>` : ""}
+    </div>
+    <button class="filter-toggle-btn ${snShowFilter || snFilterActive ? "active" : ""}" onclick="toggleSnFilterPanel()">
+      ⚙️ Lọc${snFilterActive ? " (1)" : ""}
+    </button>
   </div>`;
 
-  html += `<div class="chips" style="margin-bottom:8px">
-    ${[
-      ["open", "Đang nợ"],
-      ["thu", "Họ nợ mình"],
-      ["chi", "Mình nợ họ"],
-      ["overdue", soQuaHan > 0 ? `Quá hạn (${soQuaHan})` : "Quá hạn"],
-      ["done", "Đã xong"],
-      ["all", "Tất cả"]
-    ].map(([id, lbl]) => {
-      let cls = "chip";
-      if (snFilter === id) {
-        if (id === "thu") cls += " active-green";
-        else if (id === "chi") cls += " active-orange";
-        else cls += " active";
-      }
-      return `<button class="${cls}" onclick="setSnFilter('${id}')">${lbl}</button>`;
-    }).join("")}
-  </div>`;
+  if (snShowFilter) {
+    html += `<div class="filter-panel">
+      <div class="chips">
+        ${[
+          ["open", "Đang nợ"],
+          ["thu", "Họ nợ mình"],
+          ["chi", "Mình nợ họ"],
+          ["overdue", soQuaHan > 0 ? `Quá hạn (${soQuaHan})` : "Quá hạn"],
+          ["done", "Đã xong"],
+          ["all", "Tất cả"]
+        ].map(([id, lbl]) => {
+          let cls = "chip";
+          if (snFilter === id) {
+            if (id === "thu") cls += " active-green";
+            else if (id === "chi") cls += " active-orange";
+            else cls += " active";
+          }
+          return `<button class="${cls}" onclick="setSnFilter('${id}')">${lbl}</button>`;
+        }).join("")}
+      </div>
+    </div>`;
+  }
 
   if (sorted.length === 0) {
     html += `<div class="empty"><div class="icon">✨</div>${khoanNos.length === 0 ? "Chưa có khoản nợ nào" : "Không có khoản nợ khớp bộ lọc"}</div>`;
@@ -1082,6 +1150,7 @@ function renderDebtCard(kn) {
 
 window.setSnView = (v) => { snView = v; render(); };
 window.setSnFilter = (f) => { snFilter = f; render(); };
+window.toggleSnFilterPanel = () => { snShowFilter = !snShowFilter; render(); };
 window.onSnSearch = (val) => {
   snSearch = val;
   render();
@@ -1431,10 +1500,20 @@ window.luuNo = async () => {
 };
 
 window.xoaNo = async (id) => {
-  if (!confirm("Xóa khoản nợ này?")) return;
+  const kn = khoanNos.find(x => x.id === id);
+  if (!kn) return;
+  if (!confirm("Chuyển khoản nợ này vào Thùng rác? (Khôi phục được trong 30 ngày)")) return;
   try {
-    await deleteDoc(doc(db, "houses", maNha, "khoanNos", id));
-    toast("Đã xóa");
+    const { id: _ignore, ...raw } = kn;
+    await commitBatchOps([
+      {
+        type: "set",
+        ref: doc(db, "houses", maNha, "thungRac", newId("tr")),
+        data: { colType: "khoanNos", origId: id, xoaLuc: Date.now(), label: kn.tenNguoiNo || "Khoản nợ", soTien: kn.soTien || 0, data: raw }
+      },
+      { type: "delete", ref: doc(db, "houses", maNha, "khoanNos", id) }
+    ]);
+    toast("🗑 Đã chuyển vào Thùng rác (30 ngày)");
     dongModal();
   } catch (e) { toast("Lỗi: " + e.message); }
 };
@@ -1473,12 +1552,43 @@ function renderCaiDat() {
   </div>
 
   <div class="card">
+    <div class="card-title">🗑 Thùng rác 30 ngày (${thungRacs.length})</div>
+    <div class="muted" style="margin-bottom:6px">Các mục đã xóa sẽ được giữ lại 30 ngày để khôi phục nếu lỡ tay xóa nhầm.</div>
+    <button class="btn btn-secondary" onclick="moThungRac()">📂 Mở thùng rác (${thungRacs.length} mục)</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🛡️ Sao lưu Google Sheets (Lớp 3)</div>
+    <div class="muted" style="margin-bottom:6px">
+      Đẩy bản sao độc lập lên Google Drive của bạn (miễn phí 100%).
+      ${gsheetLastSync ? `<br>Lần đồng bộ cuối: <b>${fmtGio(gsheetLastSync)}</b>` : ""}
+    </div>
+    <input id="cd-gsheet-url" placeholder="Dán link Web App Apps Script (https://script.google.com/...)" value="${escapeHtml(gsheetUrl)}">
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="luuGsheetConfig()">💾 Lưu link</button>
+      <button class="btn btn-soft" onclick="copyAppsScriptCode()">📋 Copy mã Script</button>
+    </div>
+    <button class="btn btn-green" onclick="syncGoogleSheets(false)">☁️ Đẩy lên Google Sheets ngay</button>
+    <div class="switch-row">
+      <div class="info">
+        <div class="lbl">Tự đồng bộ 1 lần/ngày</div>
+        <div class="sub">Tự đẩy khi mở app (nếu đã dán link)</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="cd-gsheet-auto" ${gsheetAuto ? "checked" : ""} onchange="toggleGsheetAuto(this.checked)">
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
     <div class="card-title">💾 Sao lưu / Xuất dữ liệu</div>
     <div class="muted" style="margin-bottom:8px">
-      File backup JSON dùng được cho <b>cả web lẫn app Android</b>
+      ${lastBackupAt ? `Lần xuất gần nhất: <b>${fmtGio(lastBackupAt)}</b>` : "Chưa xuất file backup nào trên máy này."}
     </div>
     <button class="btn btn-primary" onclick="xuatBackup()">📤 Xuất backup (.json)</button>
     <button class="btn btn-secondary" onclick="xuatCsv()">📊 Xuất Excel / CSV</button>
+    <button class="btn btn-soft" onclick="moLichSuSnapshot()">🕒 Bản sao tự động trên máy (${localSnapshots.length})</button>
     <button class="btn btn-soft" onclick="chonFolderBackup()">📁 Chọn folder lưu mặc định</button>
     <button class="btn btn-secondary" onclick="nhapBackup()">📥 Phục hồi từ file (.json)</button>
   </div>
@@ -1513,13 +1623,14 @@ window.xoaHet = async () => {
   if (!confirm("XÓA TOÀN BỘ dữ liệu? Không thể hoàn tác!")) return;
   if (!confirm("Xác nhận lần 2: Bạn chắc chắn muốn xóa sạch dữ liệu nhà " + maNha + "?")) return;
   try {
+    await saveLocalSnapshot("Trước khi xóa hết");
     const ops = [
       ...khoanChis.map(k => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanChis", k.id) })),
       ...thanhToans.map(t => ({ type: "delete", ref: doc(db, "houses", maNha, "thanhToans", t.id) })),
       ...khoanNos.map(n => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanNos", n.id) }))
     ];
     await commitBatchOps(ops);
-    toast("Đã xóa hết dữ liệu!");
+    toast("Đã xóa hết! (Đã tự lưu 1 bản snapshot phòng hờ trên máy)");
   } catch (e) { toast("Lỗi: " + e.message); }
 };
 
@@ -1691,10 +1802,20 @@ window.luuKhoanChi = async () => {
 };
 
 window.xoaKhoanChi = async (id) => {
-  if (!confirm("Xóa khoản chi này?")) return;
+  const k = khoanChis.find(x => x.id === id);
+  if (!k) return;
+  if (!confirm("Chuyển khoản chi này vào Thùng rác? (Khôi phục được trong 30 ngày)")) return;
   try {
-    await deleteDoc(doc(db, "houses", maNha, "khoanChis", id));
-    toast("Đã xóa");
+    const { id: _ignore, ...raw } = k;
+    await commitBatchOps([
+      {
+        type: "set",
+        ref: doc(db, "houses", maNha, "thungRac", newId("tr")),
+        data: { colType: "khoanChis", origId: id, xoaLuc: Date.now(), label: k.ten || "Khoản chi", soTien: k.soTien || 0, data: raw }
+      },
+      { type: "delete", ref: doc(db, "houses", maNha, "khoanChis", id) }
+    ]);
+    toast("🗑 Đã chuyển vào Thùng rác (30 ngày)");
     dongModal();
   } catch (e) { toast("Lỗi: " + e.message); }
 };
@@ -1931,6 +2052,8 @@ window.xuatBackup = async () => {
     const json = JSON.stringify(data, null, 2);
     const d = new Date();
     const ten = `ngansach_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}_${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}${String(d.getSeconds()).padStart(2, "0")}.json`;
+    lastBackupAt = Date.now();
+    localStorage.setItem("lastBackupAt", String(lastBackupAt));
 
     const handle = await getFolderHandle();
     if (handle) {
@@ -1983,6 +2106,7 @@ window.nhapBackup = () => {
       }
 
       toast("⏳ Đang phục hồi...");
+      await saveLocalSnapshot("Trước khi phục hồi file");
       const numToPId = (n) => (n === "p2" || parseInt(n, 10) === 2) ? "p2" : "p1";
 
       const [kcCu, ttCu, knCu] = await Promise.all([
@@ -2054,6 +2178,336 @@ window.nhapBackup = () => {
     }
   };
   input.click();
+};
+
+// ==================== LỚP 1: THÙNG RÁC 30 NGÀY ====================
+window.moThungRac = () => {
+  const sorted = [...thungRacs].sort((a, b) => (b.xoaLuc || 0) - (a.xoaLuc || 0));
+  let html = "";
+  if (sorted.length === 0) {
+    html = `<div class="empty"><div class="icon">✨</div>Thùng rác đang trống</div>`;
+  } else {
+    html += `<div class="muted" style="margin-bottom:10px">Các mục quá 30 ngày sẽ tự động được dọn sạch.</div>`;
+    sorted.forEach(item => {
+      const daysAgo = Math.floor((Date.now() - (item.xoaLuc || Date.now())) / 86400000);
+      const daysLeft = Math.max(0, 30 - daysAgo);
+      const isChi = item.colType === "khoanChis";
+      html += `<div class="backup-row">
+        <div class="backup-row-body">
+          <div class="backup-row-title">${isChi ? "📋" : "💸"} ${escapeHtml(item.label || "Mục đã xóa")}</div>
+          <div class="small-note">${fmtVnd(item.soTien || 0)} • còn ${daysLeft} ngày</div>
+        </div>
+        <div class="backup-row-actions">
+          <button class="btn btn-small btn-green" onclick="khoiPhucTuThungRac('${item.id}')">↩ Khôi phục</button>
+          <button class="btn btn-small btn-danger" onclick="xoaVinhVien('${item.id}')">✕</button>
+        </div>
+      </div>`;
+    });
+    html += `<button class="btn btn-danger" onclick="donSachThungRac()">🧹 Dọn sạch thùng rác</button>`;
+  }
+  moModal(`Thùng rác (${sorted.length})`, html);
+};
+
+window.khoiPhucTuThungRac = async (trashId) => {
+  const item = thungRacs.find(x => x.id === trashId);
+  if (!item || !item.data) return;
+  try {
+    const colName = item.colType === "khoanNos" ? "khoanNos" : "khoanChis";
+    const docId = item.origId || newId("r");
+    await commitBatchOps([
+      { type: "set", ref: doc(db, "houses", maNha, colName, docId), data: item.data },
+      { type: "delete", ref: doc(db, "houses", maNha, "thungRac", trashId) }
+    ]);
+    toast("✅ Đã khôi phục!");
+    setTimeout(() => moThungRac(), 120);
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+window.xoaVinhVien = async (trashId) => {
+  if (!confirm("Xóa vĩnh viễn mục này? Không thể khôi phục!")) return;
+  try {
+    await deleteDoc(doc(db, "houses", maNha, "thungRac", trashId));
+    toast("Đã xóa vĩnh viễn");
+    setTimeout(() => moThungRac(), 120);
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+window.donSachThungRac = async () => {
+  if (thungRacs.length === 0) return;
+  if (!confirm(`Xóa vĩnh viễn tất cả ${thungRacs.length} mục trong thùng rác?`)) return;
+  try {
+    await commitBatchOps(thungRacs.map(t => ({ type: "delete", ref: doc(db, "houses", maNha, "thungRac", t.id) })));
+    toast("🧹 Đã dọn sạch thùng rác");
+    dongModal();
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+async function autoPurgeExpiredTrash() {
+  const now = Date.now();
+  const expired = thungRacs.filter(t => now - (t.xoaLuc || now) > TRASH_MAX_AGE_MS);
+  if (expired.length === 0) return;
+  try {
+    await commitBatchOps(expired.map(t => ({ type: "delete", ref: doc(db, "houses", maNha, "thungRac", t.id) })));
+  } catch (e) { console.warn("Auto purge trash error:", e); }
+}
+
+// ==================== LỚP 2: SNAPSHOT TỰ ĐỘNG TRÊN MÁY (IndexedDB) ====================
+function openSnapIdb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("budget_snapshots", 1);
+    req.onupgradeneeded = () => {
+      const idb = req.result;
+      if (!idb.objectStoreNames.contains("snaps")) {
+        idb.createObjectStore("snaps", { keyPath: "id" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function loadLocalSnapshots() {
+  try {
+    const idb = await openSnapIdb();
+    const list = await new Promise((resolve) => {
+      const tx = idb.transaction("snaps", "readonly");
+      const req = tx.objectStore("snaps").getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+    localSnapshots = list
+      .filter(s => !s.maNha || s.maNha === maNha)
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch { localSnapshots = []; }
+}
+
+async function saveLocalSnapshot(reason = "Tự động hằng ngày") {
+  if (!maNha || !house) return;
+  if (khoanChis.length === 0 && khoanNos.length === 0 && thanhToans.length === 0) return;
+  try {
+    const idb = await openSnapIdb();
+    const snap = {
+      id: "snap_" + Date.now(),
+      maNha,
+      reason,
+      createdAt: Date.now(),
+      house: { nguois: house.nguois || [] },
+      khoanChis: khoanChis.map(({ id, ...rest }) => rest),
+      thanhToans: thanhToans.map(({ id, ...rest }) => rest),
+      khoanNos: khoanNos.map(({ id, ...rest }) => rest)
+    };
+    await new Promise((resolve) => {
+      const tx = idb.transaction("snaps", "readwrite");
+      tx.objectStore("snaps").put(snap);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+    await loadLocalSnapshots();
+    // Keep only latest 7 snapshots for this house
+    if (localSnapshots.length > 7) {
+      const toDelete = localSnapshots.slice(7);
+      const tx = idb.transaction("snaps", "readwrite");
+      toDelete.forEach(s => tx.objectStore("snaps").delete(s.id));
+      localSnapshots = localSnapshots.slice(0, 7);
+    }
+  } catch (e) { console.warn("Snapshot error:", e); }
+}
+
+async function onDataReadyAutoBackup() {
+  if (_didAutoSnapThisSession) return;
+  _didAutoSnapThisSession = true;
+  await autoPurgeExpiredTrash();
+  await loadLocalSnapshots();
+  const last = localSnapshots[0]?.createdAt || 0;
+  if (Date.now() - last > SNAP_INTERVAL_MS) {
+    await saveLocalSnapshot("Tự động hằng ngày");
+  }
+  if (gsheetAuto && gsheetUrl && Date.now() - gsheetLastSync > SNAP_INTERVAL_MS) {
+    syncGoogleSheets(true);
+  }
+}
+
+window.moLichSuSnapshot = async () => {
+  await loadLocalSnapshots();
+  let html = `<div class="muted" style="margin-bottom:10px">App tự chụp tối đa 7 bản gần nhất vào trình duyệt (mỗi ngày 1 lần &amp; trước khi xóa hết/phục hồi file).</div>`;
+  if (localSnapshots.length === 0) {
+    html += `<div class="empty"><div class="icon">🕒</div>Chưa có bản snapshot nào</div>`;
+  } else {
+    localSnapshots.forEach(s => {
+      html += `<div class="backup-row">
+        <div class="backup-row-body">
+          <div class="backup-row-title">${fmtGio(s.createdAt)}</div>
+          <div class="small-note">${escapeHtml(s.reason)} • ${(s.khoanChis || []).length} chi, ${(s.khoanNos || []).length} nợ</div>
+        </div>
+        <div class="backup-row-actions">
+          <button class="btn btn-small btn-soft" onclick="taiSnapshotJson('${s.id}')">⬇</button>
+          <button class="btn btn-small btn-primary" onclick="khoiPhucSnapshot('${s.id}')">Khôi phục</button>
+        </div>
+      </div>`;
+    });
+  }
+  html += `<button class="btn btn-secondary" onclick="taoSnapshotThuCong()">📸 Chụp 1 bản ngay bây giờ</button>`;
+  moModal("Bản sao tự động trên máy", html);
+};
+
+window.taoSnapshotThuCong = async () => {
+  await saveLocalSnapshot("Chụp thủ công");
+  toast("📸 Đã chụp bản snapshot mới");
+  moLichSuSnapshot();
+};
+
+window.taiSnapshotJson = (snapId) => {
+  const s = localSnapshots.find(x => x.id === snapId);
+  if (!s) return;
+  const blob = new Blob([JSON.stringify(s, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `ngansach_snapshot_${maNha}_${snapId}.json`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast("Đã tải snapshot (.json)");
+};
+
+window.khoiPhucSnapshot = async (snapId) => {
+  const s = localSnapshots.find(x => x.id === snapId);
+  if (!s) return;
+  if (!confirm(`Khôi phục bản lúc ${fmtGio(s.createdAt)}? Dữ liệu hiện tại sẽ được thay thế.`)) return;
+  try {
+    toast("⏳ Đang khôi phục snapshot...");
+    const [kcCu, ttCu, knCu] = await Promise.all([
+      getDocs(collection(db, "houses", maNha, "khoanChis")),
+      getDocs(collection(db, "houses", maNha, "thanhToans")),
+      getDocs(collection(db, "houses", maNha, "khoanNos"))
+    ]);
+    const writeOps = [
+      ...(s.khoanChis || []).map((k, i) => ({ type: "set", ref: doc(db, "houses", maNha, "khoanChis", newId("sc" + i)), data: k })),
+      ...(s.thanhToans || []).map((t, i) => ({ type: "set", ref: doc(db, "houses", maNha, "thanhToans", newId("st" + i)), data: t })),
+      ...(s.khoanNos || []).map((n, i) => ({ type: "set", ref: doc(db, "houses", maNha, "khoanNos", newId("sn" + i)), data: n }))
+    ];
+    await commitBatchOps(writeOps);
+    const delOps = [
+      ...kcCu.docs.map(d => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanChis", d.id) })),
+      ...ttCu.docs.map(d => ({ type: "delete", ref: doc(db, "houses", maNha, "thanhToans", d.id) })),
+      ...knCu.docs.map(d => ({ type: "delete", ref: doc(db, "houses", maNha, "khoanNos", d.id) }))
+    ];
+    await commitBatchOps(delOps);
+    toast("✅ Đã khôi phục snapshot!");
+    dongModal();
+  } catch (e) { toast("Lỗi: " + e.message); }
+};
+
+// ==================== LỚP 3: BACKUP GOOGLE SHEETS (APPS SCRIPT) ====================
+const APPS_SCRIPT_CODE = `function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  function writeSheet(name, headers, rows) {
+    var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    sh.clearContents();
+    var values = [headers].concat(rows);
+    sh.getRange(1, 1, values.length, headers.length).setValues(values);
+  }
+
+  writeSheet('KhoanChi', ['Ngay', 'Loai', 'Ten', 'SoTien', 'NguoiTra', 'ChiaDeu', 'DaTT', 'GhiChu'],
+    (data.khoanChis || []).map(function(k) {
+      return [k.ngayFmt, k.loaiTen, k.ten, k.soTien, k.nguoiTra, k.chiaDeu, k.daTT, k.gc];
+    }));
+
+  writeSheet('SoNo', ['Ngay', 'ChieuNo', 'TenNguoi', 'SoTienGoc', 'DaTra', 'ConLai', 'HanTra', 'GhiChu'],
+    (data.khoanNos || []).map(function(n) {
+      return [n.ngayFmt, n.chieu, n.tenNguoiNo, n.soTien, n.daTraBaoNhieu, n.conLai, n.hanTraFmt, n.gc];
+    }));
+
+  writeSheet('ThanhToan', ['Ngay', 'NguoiGui', 'NguoiNhan', 'SoTien', 'GhiChu'],
+    (data.thanhToans || []).map(function(t) {
+      return [t.ngayFmt, t.nguoiGui, t.nguoiNhan, t.soTien, t.gc];
+    }));
+
+  return ContentService.createTextOutput('OK').setMimeType(ContentService.MimeType.TEXT);
+}`;
+
+window.copyAppsScriptCode = () => {
+  copyText(APPS_SCRIPT_CODE, "📋 Đã copy mã Apps Script! Dán vào Tiện ích mở rộng → Apps Script.");
+};
+
+window.luuGsheetConfig = () => {
+  const inp = document.getElementById("cd-gsheet-url");
+  const val = (inp?.value || "").trim();
+  if (val && !val.startsWith("https://script.google.com/")) {
+    return toast("⚠️ Link phải bắt đầu bằng https://script.google.com/");
+  }
+  gsheetUrl = val;
+  localStorage.setItem("gsheetUrl", val);
+  toast(val ? "✅ Đã lưu link Google Sheets" : "Đã xóa link Google Sheets");
+};
+
+window.toggleGsheetAuto = (checked) => {
+  gsheetAuto = !!checked;
+  localStorage.setItem("gsheetAuto", gsheetAuto ? "1" : "0");
+  toast(gsheetAuto ? "Đã bật tự đồng bộ 1 lần/ngày" : "Đã tắt tự đồng bộ");
+};
+
+window.syncGoogleSheets = async (silent = false) => {
+  if (!gsheetUrl) {
+    if (!silent) toast("⚠️ Chưa dán link Web App Google Sheets");
+    return;
+  }
+  try {
+    if (!silent) toast("⏳ Đang đẩy lên Google Sheets...");
+    const payload = {
+      maNha,
+      exportedAt: new Date().toISOString(),
+      khoanChis: [...khoanChis].sort((a, b) => b.ngay - a.ngay).map(k => ({
+        ngayFmt: fmtGio(k.ngay),
+        loaiTen: timLoai(k.loai).ten,
+        ten: k.ten || "",
+        soTien: k.soTien || 0,
+        nguoiTra: getTenNguoi(k.nguoiTraId),
+        chiaDeu: k.chiaDeu ? "Có" : "Riêng",
+        daTT: k.daThanhToanRieng ? "Rồi" : "Chưa",
+        gc: k.gc || ""
+      })),
+      khoanNos: [...khoanNos].sort((a, b) => b.ngay - a.ngay).map(n => {
+        const st = getDebtStatus(n);
+        return {
+          ngayFmt: fmtGio(n.ngay),
+          chieu: n.loai === "THU" ? "Họ nợ mình" : "Mình nợ họ",
+          tenNguoiNo: n.tenNguoiNo || "",
+          soTien: n.soTien || 0,
+          daTraBaoNhieu: n.daTraBaoNhieu || 0,
+          conLai: st.conLai,
+          hanTraFmt: n.hanTra ? fmtNgay(n.hanTra) : "",
+          gc: n.gc || ""
+        };
+      }),
+      thanhToans: [...thanhToans].sort((a, b) => b.ngay - a.ngay).map(t => ({
+        ngayFmt: fmtGio(t.ngay),
+        nguoiGui: getTenNguoi(t.nguoiGuiId),
+        nguoiNhan: getTenNguoi(t.nguoiNhanId),
+        soTien: t.soTien || 0,
+        gc: t.gc || ""
+      }))
+    };
+
+    await fetch(gsheetUrl, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+
+    gsheetLastSync = Date.now();
+    lastBackupAt = gsheetLastSync;
+    localStorage.setItem("gsheetLastSync", String(gsheetLastSync));
+    localStorage.setItem("lastBackupAt", String(lastBackupAt));
+    if (!silent) {
+      toast("☁️ Đã gửi dữ liệu lên Google Sheets!");
+      render();
+    }
+  } catch (e) {
+    console.error(e);
+    if (!silent) toast("❌ Lỗi đồng bộ Sheets: " + e.message);
+  }
 };
 
 // ==================== SERVICE WORKER ====================
