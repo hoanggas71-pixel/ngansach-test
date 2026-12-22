@@ -2102,51 +2102,33 @@ html[data-theme="sunset"] .btn {
   border-radius: 999px;
 }
 
-/* 7. TỐI GIẢN ĐEN (OLED MONO) — pitch black, hairline borders, JetBrains Mono numbers */
+/* 7. TỐI GIẢN ĐEN (SOFT CHARCOAL DARK) — comfortable slate-charcoal, hairline borders, JetBrains Mono numbers */
 html[data-theme="minimal-dark"] {
   --primary: #A692FF;
   --primary-dark: #866CF5;
   --secondary: #C5B7FF;
-  --primary-soft: rgba(166, 146, 255, 0.15);
-  --bg: #07080B;
-  --surface: rgba(18, 20, 26, 0.90);
-  --surface-var: rgba(29, 32, 41, 0.90);
-  --border: rgba(255, 255, 255, 0.11);
-  --border-soft: rgba(255, 255, 255, 0.07);
-  --text: #F4F5F8;
-  --muted: #8E95A8;
+  --primary-soft: rgba(166, 146, 255, 0.16);
+  --bg: #161922;
+  --surface: #202431;
+  --surface-var: #2A2F3F;
+  --border: #383F52;
+  --border-soft: #2E3446;
+  --text: #F2F4F8;
+  --muted: #A6AEC4;
   --green: #4ADE80;
-  --green-bg: rgba(74, 222, 128, 0.12);
+  --green-bg: rgba(74, 222, 128, 0.14);
   --orange: #FB923C;
-  --orange-bg: rgba(251, 146, 60, 0.13);
+  --orange-bg: rgba(251, 146, 60, 0.15);
   --red: #F87171;
-  --red-bg: rgba(248, 113, 113, 0.13);
+  --red-bg: rgba(248, 113, 113, 0.15);
   --blue: #60A5FA;
-  --blue-bg: rgba(96, 165, 250, 0.13);
-  --shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-html[data-theme="minimal-dark"] .card-big-amount,
-html[data-theme="minimal-dark"] .item-amount,
-html[data-theme="minimal-dark"] .stat-val,
-html[data-theme="minimal-dark"] .debt-stat-val,
-html[data-theme="minimal-dark"] .status-box .big,
-html[data-theme="minimal-dark"] .money-input {
-  font-family: "JetBrains Mono", monospace;
-  letter-spacing: -0.5px;
-}
-html[data-theme="minimal-dark"] .card,
-html[data-theme="minimal-dark"] .item,
-html[data-theme="minimal-dark"] .debt-card,
-html[data-theme="minimal-dark"] .rpg-stat,
-html[data-theme="minimal-dark"] .lich,
-html[data-theme="minimal-dark"] .thang-nav {
-  border-radius: 10px;
+  --blue-bg: rgba(96, 165, 250, 0.15);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.20);
 }
 html[data-theme="minimal-dark"] #app-header {
-  background: rgba(12, 14, 18, 0.92);
+  background: #202431;
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(12px);
 }
 
 /* ===== FX PICKER SECTION ===== */

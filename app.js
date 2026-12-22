@@ -206,7 +206,7 @@ const DS_THEME = [
   { id: "calm",         ten: "Êm Dịu",       icon: "🌿", desc: "Lá xanh & giấy ấm",     bg: "#F3EFE4", card: "#FFFDF7", accent: "#4A785E", meta: "#4A785E" },
   { id: "mint",         ten: "Bạc Hà",       icon: "🧊", desc: "Dải sóng cực quang",    bg: "#E6F8F5", card: "#FFFFFF", accent: "#0B8F83", meta: "#0B8F83" },
   { id: "sunset",       ten: "Hoàng Hôn",    icon: "🌅", desc: "Mặt trời & núi chiều",  bg: "linear-gradient(135deg,#FFC99E,#FFE8D6,#FCE8F1)", card: "#FFFFFF", accent: "#D4572C", meta: "#D4572C" },
-  { id: "minimal-dark", ten: "Tối Giản Đen", icon: "🖤", desc: "OLED & lưới mảnh",      bg: "#07080B", card: "#181B22", accent: "#A692FF", meta: "#07080B" }
+  { id: "minimal-dark", ten: "Tối Giản Đen", icon: "🖤", desc: "Xám than dịu mắt",      bg: "#161922", card: "#242A3B", accent: "#A692FF", meta: "#161922" }
 ];
 
 function getCurrentTheme() {
